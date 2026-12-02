@@ -9,7 +9,10 @@ import datetime
 import os
 import hashlib
 
-DB_FILE = os.path.join(os.path.dirname(__file__), "milk_center.db")
+if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
+    DB_FILE = "/tmp/milk_center.db"
+else:
+    DB_FILE = os.path.join(os.path.dirname(__file__), "milk_center.db")
 
 def get_db_connection():
     conn = sqlite3.connect(DB_FILE)

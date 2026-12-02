@@ -32,13 +32,13 @@ import os
 import io
 import csv
 import hashlib
-from database import get_db_connection, init_db, hash_password, get_next_available_customer_code
+from database import DB_FILE, get_db_connection, init_db, hash_password, get_next_available_customer_code
 
 app = Flask(__name__, static_folder="static", template_folder="static")
 CORS(app)
 
 # Ensure database exists
-if not os.path.exists(os.path.join(os.path.dirname(__file__), "milk_center.db")):
+if not os.path.exists(DB_FILE):
     init_db()
 
 def get_active_vendor_id():
