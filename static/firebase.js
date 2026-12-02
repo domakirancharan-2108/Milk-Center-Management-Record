@@ -1,0 +1,291 @@
+/**
+ * Firebase Firestore Configuration & Data Service
+ * Project: Milk-Center-Management-Record
+ * Database: Cloud Firestore
+ */
+
+// Your web app's Firebase configuration
+const firebaseConfig = {
+  apiKey: "AIzaSyCL3JCSdqP4gVER2eTYlFqkoVu8VdxOlZ4",
+  authDomain: "milk-center-management-record.firebaseapp.com",
+  projectId: "milk-center-management-record",
+  storageBucket: "milk-center-management-record.firebasestorage.app",
+  messagingSenderId: "38774806424",
+  appId: "1:38774806424:web:bdaf7166b1951ec86f7ded",
+  measurementId: "G-8Y0CVZ9CFL"
+};
+
+// Initialize Firebase, Firestore & Analytics
+let firebaseApp = null;
+let firestoreDb = null;
+let firebaseAnalytics = null;
+
+try {
+  if (typeof firebase !== 'undefined') {
+    firebaseApp = firebase.initializeApp(firebaseConfig);
+    firestoreDb = firebase.firestore();
+    try {
+      if (typeof firebase.analytics === 'function') {
+        firebaseAnalytics = firebase.analytics(firebaseApp);
+      }
+    } catch (analyticsErr) {
+      console.warn("Firebase Analytics skipped:", analyticsErr.message);
+    }
+    console.log("✅ Cloud Firestore initialized successfully for Milk Center Management Record");
+  } else {
+    console.warn("Firebase SDK script not loaded yet.");
+  }
+} catch (err) {
+  console.error("Firebase initialization error:", err);
+}
+
+const MilkFirebase = {
+  get db() {
+    if (!firestoreDb && typeof firebase !== 'undefined') {
+      try {
+        if (!firebase.apps.length) {
+          firebaseApp = firebase.initializeApp(firebaseConfig);
+        } else {
+          firebaseApp = firebase.app();
+        }
+        firestoreDb = firebase.firestore();
+      } catch (e) {
+        console.error("Failed to lazy init Firestore:", e);
+      }
+    }
+    return firestoreDb;
+  },
+
+  isReady() {
+    return Boolean(this.db);
+  },
+
+  /**
+   * Requirement 4: Store or update customer details in Firestore 'customers' collection
+   * Document ID: customer_code (e.g., 'A0', 'A1', etc.)
+   */
+  async saveCustomer(customer) {
+    const db = this.db;
+    if (!db) {
+      console.warn("[Firestore] Database not initialized yet.");
+      return null;
+    }
+    try {
+      const code = String(customer.customer_code || customer.code || customer.id || 'A0').trim();
+      const docRef = db.collection('customers').doc(code);
+      const data = {
+        customer_id: code,
+        customer_code: code,
+        name: customer.name || '',
+        phone: customer.phone || '',
+        address: customer.address || '',
+        milk_price: Number(customer.milk_price || 60.0),
+        registration_date: customer.registration_date || new Date().toISOString().split('T')[0],
+        status: customer.status || 'Active',
+        updated_at: new Date().toISOString()
+      };
+      await docRef.set(data, { merge: true });
+      console.log(`[Firestore] Customer ${code} (${data.name}) saved successfully.`);
+      return data;
+    } catch (err) {
+      console.error("[Firestore] Error saving customer:", err);
+      return null;
+    }
+  },
+
+  /**
+   * Sync list of customers to Firestore in batch
+   */
+  async syncAllCustomers(customersList) {
+    const db = this.db;
+    if (!db || !Array.isArray(customersList) || customersList.length === 0) return;
+    try {
+      const batch = db.batch();
+      customersList.forEach(c => {
+        const code = String(c.customer_code || c.code || c.id).trim();
+        const docRef = db.collection('customers').doc(code);
+        batch.set(docRef, {
+          customer_id: code,
+          customer_code: code,
+          name: c.name || '',
+          phone: c.phone || '',
+          address: c.address || '',
+          milk_price: Number(c.milk_price || 60.0),
+          registration_date: c.registration_date || new Date().toISOString().split('T')[0],
+          status: c.status || 'Active',
+          updated_at: new Date().toISOString()
+        }, { merge: true });
+      });
+      await batch.commit();
+      console.log(`[Firestore] Synced ${customersList.length} customers to Firestore.`);
+    } catch (err) {
+      console.error("[Firestore] Error batch syncing customers:", err);
+    }
+  },
+
+  /**
+   * Requirement 6: Retrieve all saved customers from Firestore
+   */
+  async getCustomers() {
+    const db = this.db;
+    if (!db) return [];
+    try {
+      const snapshot = await db.collection('customers').get();
+      const list = [];
+      snapshot.forEach(doc => {
+        list.push(doc.data());
+      });
+      return list;
+    } catch (err) {
+      console.error("[Firestore] Error fetching customers:", err);
+      return [];
+    }
+  },
+
+  /**
+   * Requirement 5: Save milk records with customer ID, date, morning milk, evening milk, total liters, rate and amount.
+   * Document ID: `${date}_${customer_code}` (e.g., '2026-11-30_A1')
+   */
+  async saveMilkRecord({ customer_id, date, morning_milk, evening_milk, total_liters, rate, amount }) {
+    const db = this.db;
+    if (!db) return null;
+    try {
+      const docId = `${date}_${customer_id}`;
+      const docRef = db.collection('daily_milk_records').doc(docId);
+
+      let morning = Number(morning_milk || 0);
+      let evening = Number(evening_milk || 0);
+      const appliedRate = Number(rate || 60.0);
+
+      const existingDoc = await docRef.get();
+      if (existingDoc.exists) {
+        const existingData = existingDoc.data();
+        if (morning_milk === undefined && existingData.morning_milk !== undefined) {
+          morning = Number(existingData.morning_milk || 0);
+        }
+        if (evening_milk === undefined && existingData.evening_milk !== undefined) {
+          evening = Number(existingData.evening_milk || 0);
+        }
+      }
+
+      const totLiters = total_liters !== undefined ? Number(total_liters) : (morning + evening);
+      const totAmount = amount !== undefined ? Number(amount) : (totLiters * appliedRate);
+
+      const recordData = {
+        customer_id: String(customer_id),
+        date: String(date),
+        morning_milk: Number(morning.toFixed(2)),
+        evening_milk: Number(evening.toFixed(2)),
+        total_liters: Number(totLiters.toFixed(2)),
+        rate: Number(appliedRate.toFixed(2)),
+        amount: Number(totAmount.toFixed(2)),
+        updated_at: new Date().toISOString()
+      };
+
+      await docRef.set(recordData, { merge: true });
+      return recordData;
+    } catch (err) {
+      console.error(`[Firestore] Error saving milk record for ${customer_id}:`, err);
+      return null;
+    }
+  },
+
+  /**
+   * Save full daily session entries to Firestore
+   * entries: [{ customer_id, customer_code, amount, quantity, rate }]
+   */
+  async saveAllDailyMilkEntries(date, session, entries) {
+    const db = this.db;
+    if (!db || !Array.isArray(entries) || entries.length === 0) return;
+    try {
+      const promises = entries.map(async (entry) => {
+        const code = String(entry.customer_code || entry.customer_id);
+        const docId = `${date}_${code}`;
+        const docRef = db.collection('daily_milk_records').doc(docId);
+        
+        let morning = 0;
+        let evening = 0;
+        const rate = Number(entry.rate || 60.0);
+        const qty = Number(entry.quantity || 0);
+
+        if (session === 'Morning') {
+          morning = qty;
+        } else {
+          evening = qty;
+        }
+
+        const existingDoc = await docRef.get();
+        if (existingDoc.exists) {
+          const ex = existingDoc.data();
+          if (session === 'Morning') {
+            evening = Number(ex.evening_milk || 0);
+          } else {
+            morning = Number(ex.morning_milk || 0);
+          }
+        }
+
+        const totLiters = Number((morning + evening).toFixed(2));
+        const totAmount = Number((totLiters * rate).toFixed(2));
+
+        const record = {
+          customer_id: code,
+          date: String(date),
+          morning_milk: Number(morning.toFixed(2)),
+          evening_milk: Number(evening.toFixed(2)),
+          total_liters: totLiters,
+          rate: rate,
+          amount: totAmount,
+          updated_at: new Date().toISOString()
+        };
+
+        return docRef.set(record, { merge: true });
+      });
+
+      await Promise.all(promises);
+      console.log(`[Firestore] Successfully saved ${entries.length} ${session} milk records for ${date} into Cloud Firestore.`);
+    } catch (err) {
+      console.error("[Firestore] Error saving daily milk entries:", err);
+    }
+  },
+
+  /**
+   * Requirement 6: Retrieve saved records for a date from Firestore
+   */
+  async getDailyMilkRecords(date) {
+    const db = this.db;
+    if (!db) return [];
+    try {
+      const snapshot = await db.collection('daily_milk_records')
+        .where('date', '==', String(date))
+        .get();
+      const records = [];
+      snapshot.forEach(doc => records.push(doc.data()));
+      return records;
+    } catch (err) {
+      console.error(`[Firestore] Error fetching records for ${date}:`, err);
+      return [];
+    }
+  },
+
+  /**
+   * Requirement 6: Retrieve history for a specific customer from Firestore
+   */
+  async getCustomerMilkHistory(customerId) {
+    const db = this.db;
+    if (!db) return [];
+    try {
+      const snapshot = await db.collection('daily_milk_records')
+        .where('customer_id', '==', String(customerId))
+        .get();
+      const records = [];
+      snapshot.forEach(doc => records.push(doc.data()));
+      records.sort((a, b) => b.date.localeCompare(a.date));
+      return records;
+    } catch (err) {
+      console.error(`[Firestore] Error fetching customer ${customerId} history:`, err);
+      return [];
+    }
+  }
+};
+
+window.MilkFirebase = MilkFirebase;

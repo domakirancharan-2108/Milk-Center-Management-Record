@@ -1,0 +1,504 @@
+/* 
+ * Nagarjuna Dairy - Milk Center Management System Stylesheet
+ * Complete styles for Glowing Logo, Sound Effects, Lightish Green Dairy Theme,
+ * Single-Page Daily Entry, and A4 Printable & Downloadable PDF Bills.
+ */
+
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,700;0,800;0,900;1,700;1,800&family=Great+Vibes&family=Space+Grotesk:wght@500;600;700&family=Orbitron:wght@500;700;900&display=swap');
+
+:root {
+  --primary-green: #16a34a;
+  --primary-dark-green: #15803d;
+  --light-green-bg: #f2fbf5;
+  --mint-accent: #10b981;
+  --mint-light: #dcfce7;
+  --mint-border: #bbf7d0;
+  --led-bg: #030712;
+  --led-cyan: #22d3ee;
+  --led-amber: #fbbf24;
+  --led-green: #4ade80;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  background-color: #f2fbf5;
+  color: #0f291e;
+  overflow-x: hidden;
+}
+
+.font-serif-brand {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.font-script {
+  font-family: 'Great Vibes', cursive, 'Brush Script MT', sans-serif;
+}
+
+.welcome-light-green-bg {
+  background-color: #f2fbf5 !important;
+  background-image: 
+    radial-gradient(circle at 10% 10%, rgba(209, 250, 229, 0.70) 0%, transparent 45%),
+    radial-gradient(circle at 90% 10%, rgba(220, 252, 231, 0.75) 0%, transparent 50%),
+    radial-gradient(circle at 50% 90%, rgba(187, 247, 208, 0.55) 0%, transparent 55%),
+    linear-gradient(180deg, #f2fbf5 0%, #e6f9ed 50%, #f2fbf5 100%) !important;
+  background-attachment: fixed;
+}
+
+.farm-screen-bg {
+  background: linear-gradient(rgba(242, 251, 245, 0.93), rgba(230, 249, 237, 0.91)), url('welcome_bg.jpg') center center/cover no-repeat fixed;
+  background-color: #f2fbf5 !important;
+}
+
+/* Mobile Compress Ratio: compact layout, optimized touch targets, zero horizontal overflow */
+@media (max-width: 640px) {
+  body, html {
+    overflow-x: hidden;
+    width: 100%;
+    -webkit-text-size-adjust: 100%;
+    font-size: 14px;
+  }
+
+  /* Compact inputs on mobile so buttons and tables fit cleanly */
+  input, select, textarea {
+    font-size: 14px !important;
+  }
+
+  .daily-entry-input {
+    padding: 0.35rem 0.45rem !important;
+    font-size: 13px !important;
+    min-width: 68px;
+  }
+
+  .app-view {
+    padding-left: 0.15rem !important;
+    padding-right: 0.15rem !important;
+  }
+
+  /* Compress headings, cards & tables on phone screens */
+  main h2 {
+    font-size: 1.15rem !important;
+    line-height: 1.4rem !important;
+  }
+
+  main .rounded-3xl {
+    border-radius: 1.1rem !important;
+  }
+
+  #dailyEntryTable th,
+  #dailyEntryTable td {
+    padding: 0.45rem 0.35rem !important;
+    font-size: 0.72rem !important;
+  }
+
+  .csub-tab-btn {
+    padding: 0.45rem 0.65rem !important;
+    font-size: 0.72rem !important;
+    border-radius: 0.85rem !important;
+  }
+
+  /* Compress modal paddings on small phones */
+  .modal-backdrop > div {
+    padding: 0.9rem !important;
+    border-radius: 1.35rem !important;
+    margin-top: 0.5rem !important;
+    margin-bottom: 0.5rem !important;
+  }
+
+  /* Table horizontally scrollable without breaking page container */
+  .mobile-table-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+.font-display {
+  font-family: 'Space Grotesk', sans-serif;
+}
+
+.font-led {
+  font-family: 'Orbitron', 'Space Grotesk', monospace;
+}
+
+/* ========================================= */
+/* GLOWING LOGO ANIMATION (MASTER PROMPT #1) */
+/* ========================================= */
+.glowing-logo-container {
+  position: relative;
+  display: inline-block;
+  padding: 12px;
+  border-radius: 2rem;
+}
+
+.glowing-logo-container::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 2.2rem;
+  background: conic-gradient(from 0deg, #16a34a, #22c55e, #38bdf8, #f59e0b, #10b981, #16a34a);
+  filter: blur(14px);
+  opacity: 0.85;
+  animation: rotateGlow 6s linear infinite;
+  z-index: 0;
+}
+
+.glowing-logo-inner {
+  position: relative;
+  z-index: 1;
+  background: #ffffff;
+  border-radius: 1.7rem;
+  padding: 10px;
+  box-shadow: 0 10px 30px -5px rgba(22, 163, 74, 0.4);
+  animation: floatPulse 3s ease-in-out infinite alternate;
+}
+
+@keyframes rotateGlow {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes floatPulse {
+  0% {
+    transform: translateY(0px) scale(1);
+    box-shadow: 0 10px 30px -5px rgba(22, 163, 74, 0.4);
+  }
+  100% {
+    transform: translateY(-6px) scale(1.02);
+    box-shadow: 0 20px 40px -5px rgba(16, 185, 129, 0.5);
+  }
+}
+
+/* Mini glowing logo in header */
+.header-mini-logo {
+  filter: drop-shadow(0 0 8px rgba(22, 163, 74, 0.45));
+  transition: transform 0.3s ease;
+}
+.header-mini-logo:hover {
+  transform: scale(1.08) rotate(-2deg);
+  filter: drop-shadow(0 0 14px rgba(34, 197, 94, 0.75));
+}
+
+/* ========================================= */
+/* DIGITAL LED BOARD (MASTER PROMPT #9)     */
+/* ========================================= */
+.led-board-wrapper {
+  background: radial-gradient(circle at 50% 20%, #064e3b 0%, #022c22 80%, #01140e 100%);
+  border: 3px solid #047857;
+  border-radius: 1.5rem;
+  box-shadow: 0 20px 50px -10px rgba(0, 0, 0, 0.8), inset 0 0 20px rgba(52, 211, 153, 0.15);
+  position: relative;
+  overflow: hidden;
+}
+
+.led-board-wrapper::before {
+  content: " ";
+  display: block;
+  position: absolute;
+  top: 0; left: 0; bottom: 0; right: 0;
+  background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%);
+  background-size: 100% 4px;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0.3;
+}
+
+.led-glow-cyan {
+  color: #22d3ee;
+  text-shadow: 0 0 10px rgba(34, 211, 238, 0.7), 0 0 20px rgba(34, 211, 238, 0.4);
+}
+
+.led-glow-amber {
+  color: #fbbf24;
+  text-shadow: 0 0 10px rgba(251, 191, 36, 0.7), 0 0 20px rgba(251, 191, 36, 0.4);
+}
+
+.led-glow-green {
+  color: #4ade80;
+  text-shadow: 0 0 10px rgba(74, 222, 128, 0.8), 0 0 20px rgba(74, 222, 128, 0.5);
+}
+
+.led-glow-orange {
+  color: #34d399;
+  text-shadow: 0 0 10px rgba(52, 211, 153, 0.8), 0 0 20px rgba(52, 211, 153, 0.4);
+}
+
+/* Digital Board live clock */
+.digital-clock-display {
+  font-family: 'Orbitron', monospace;
+  letter-spacing: 2px;
+}
+
+/* ========================================= */
+/* DAILY COLLECTION ENTRY (MASTER PROMPT #6) */
+/* ========================================= */
+.daily-entry-input {
+  transition: all 0.2s ease;
+  font-weight: 700;
+}
+.daily-entry-input:focus {
+  background-color: #ecfdf5 !important;
+  border-color: #16a34a !important;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.25) !important;
+  transform: scale(1.02);
+}
+
+.row-has-entry {
+  background-color: #f0fdf4 !important;
+}
+
+/* Locked / Closed Session Input Styling */
+.session-locked-input {
+  background-color: #f1f5f9 !important;
+  color: #64748b !important;
+  cursor: not-allowed !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* ========================================= */
+/* A4 PRINT LAYOUT (MASTER PROMPT #12)      */
+/* ========================================= */
+@page {
+  size: A4 portrait;
+  margin: 10mm 12mm 12mm 12mm;
+}
+
+@media print {
+  @page {
+    size: auto;
+    margin: 8mm 10mm 10mm 10mm;
+  }
+
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    height: auto !important;
+    min-height: 100% !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Hide everything on the page first */
+  body * {
+    visibility: hidden;
+  }
+
+  /* Ensure hidden modals stay completely hidden */
+  #printBillModal.hidden,
+  #monthlyMasterModal.hidden {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  /* Make the active print bill modal visible */
+  #printBillModal:not(.hidden),
+  #printBillModal:not(.hidden) *,
+  #monthlyMasterModal:not(.hidden),
+  #monthlyMasterModal:not(.hidden) * {
+    visibility: visible !important;
+  }
+
+  /* Reset modal containers so they flow naturally without clipping */
+  #printBillModal:not(.hidden),
+  #monthlyMasterModal:not(.hidden) {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: block !important;
+    box-shadow: none !important;
+    border: none !important;
+    z-index: 99999 !important;
+  }
+
+  #printBillModal:not(.hidden) > div,
+  #monthlyMasterModal:not(.hidden) > div {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+
+  /* Printable content areas: static flow allows multi-page & complete totals printing */
+  #printableBillArea,
+  #printableMasterReportArea {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  /* Explicitly ensure totals breakdown block (Total Billed, Paid, Net Pending) is 100% visible */
+  .print-totals-block {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    visibility: visible !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    margin-top: 15px !important;
+    padding-top: 12px !important;
+    border-top: 2px solid #334155 !important;
+  }
+
+  .print-totals-block * {
+    visibility: visible !important;
+  }
+
+  /* Master report footer & tables */
+  #printableMasterReportArea table {
+    display: table !important;
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  #printableMasterReportArea thead {
+    display: table-header-group !important;
+    visibility: visible !important;
+  }
+
+  #printableMasterReportArea tbody {
+    display: table-row-group !important;
+    visibility: visible !important;
+  }
+
+  #printableMasterReportArea tfoot {
+    display: table-footer-group !important;
+    visibility: visible !important;
+  }
+
+  #printableMasterReportArea tr,
+  #printableMasterReportArea tfoot tr {
+    display: table-row !important;
+    visibility: visible !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  #printableMasterReportArea th,
+  #printableMasterReportArea td,
+  #printableMasterReportArea tfoot td {
+    display: table-cell !important;
+    visibility: visible !important;
+    vertical-align: middle !important;
+  }
+
+  #printableMasterReportArea tfoot span {
+    display: inline !important;
+    visibility: visible !important;
+  }
+
+  /* Hide buttons & non-print elements */
+  .no-print,
+  button,
+  header,
+  aside,
+  nav,
+  #welcomeScreen,
+  #leftSidebar,
+  #customerDetailsModal,
+  #phoneVerifyModal,
+  #vendorProfileModal,
+  #forgotPasswordModal,
+  #loginModal,
+  #registerModal,
+  .modal-backdrop:not(#printBillModal):not(#monthlyMasterModal) {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  /* Ensure table borders and crisp fonts */
+  #printableBillArea table,
+  #printableBillArea th,
+  #printableBillArea td,
+  #printableMasterReportArea table,
+  #printableMasterReportArea th,
+  #printableMasterReportArea td {
+    border: 1px solid #64748b !important;
+    border-collapse: collapse !important;
+    visibility: visible !important;
+  }
+
+  #a4TotalBilled, #a4AmountPaid, #a4NetPending,
+  #mmrFootBilled, #mmrFootPaid, #mmrFootPending {
+    font-weight: 800 !important;
+  }
+}
+
+/* Modal Backdrop */
+.modal-backdrop {
+  background-color: rgba(6, 35, 23, 0.78);
+  backdrop-filter: blur(6px);
+}
+
+/* Sound indicator ripple */
+.sound-ripple {
+  animation: ripple 0.8s ease-out;
+}
+@keyframes ripple {
+  0% { transform: scale(0.8); opacity: 1; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+
+
+/* ============================================================== */
+/* CUSTOMER MANAGEMENT SUBTABS SOLID GREEN THEME (USER REQ #2)    */
+/* ============================================================== */
+.csub-tab-btn {
+  cursor: pointer;
+  outline: none;
+  font-weight: 700;
+  transition: all 0.15s ease-in-out;
+}
+
+.csub-tab-btn.active {
+  background-color: #059669 !important; /* solid vibrant emerald-600 */
+  color: #ffffff !important;
+  border: 1px solid #059669 !important;
+  box-shadow: 0 4px 6px -1px rgba(5, 150, 105, 0.25), 0 2px 4px -2px rgba(5, 150, 105, 0.2) !important;
+}
+
+.csub-tab-btn.active i,
+.csub-tab-btn.active svg,
+.csub-tab-btn.active span {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}
+
+.csub-tab-btn:not(.active) {
+  background-color: #ffffff !important;
+  color: #334155 !important;
+  border: 1px solid #e2e8f0 !important;
+}
+
+.csub-tab-btn:not(.active):hover {
+  background-color: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
+  color: #065f46 !important;
+}
+
+.csub-tab-btn:not(.active) i,
+.csub-tab-btn:not(.active) svg {
+  color: #059669 !important;
+  stroke: #059669 !important;
+}
