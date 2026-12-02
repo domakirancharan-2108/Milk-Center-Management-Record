@@ -467,11 +467,24 @@ async function apiFetch(endpoint, options = {}) {
     options.headers['Content-Type'] = 'application/json';
   }
 
+  if (window.__USE_STATIC_API && window.StaticMilkAPI) {
+    return window.StaticMilkAPI.handle(endpoint, options);
+  }
+
   try {
     const res = await fetch(endpoint, options);
+    const contentType = res.headers.get('content-type') || '';
+    if ((res.status === 404 || res.status === 405 || !contentType.includes('application/json')) && window.StaticMilkAPI) {
+      window.__USE_STATIC_API = true;
+      return window.StaticMilkAPI.handle(endpoint, options);
+    }
     const data = await res.json();
     return { ok: res.ok, status: res.status, data };
   } catch (err) {
+    if (window.StaticMilkAPI) {
+      window.__USE_STATIC_API = true;
+      return window.StaticMilkAPI.handle(endpoint, options);
+    }
     console.error("API Fetch Error:", endpoint, err);
     return { ok: false, data: { error: "Network connection or server error" } };
   }
@@ -2364,6 +2377,10 @@ function downloadExcelCsv() {
   playSound('chime');
   const month = document.getElementById('billingMonthInput') ? document.getElementById('billingMonthInput').value : '2026-11';
   showToast("Downloading Milk Center Excel CSV...");
+  if (window.__USE_STATIC_API && window.StaticMilkAPI) {
+    window.StaticMilkAPI.exportCsv(month, STATE.activeVendorId);
+    return;
+  }
   window.location.href = `/api/reports/export-csv?month=${month}&vendor_id=${STATE.activeVendorId}`;
 }
 
@@ -2372,8 +2389,8 @@ function downloadExcelCsv() {
 // ==============================================================
 async function refreshCaptcha(type = 'login') {
   try {
-    const res = await fetch('/api/auth/captcha');
-    const data = await res.json();
+    const res = await apiFetch('/api/auth/captcha');
+    const data = res.data || {};
     if (type === 'login') {
       const q = document.getElementById('loginCaptchaQuestion');
       const k = document.getElementById('loginCaptchaKey');
@@ -2512,10 +2529,14 @@ async function sendOtpFor(type = 'email') {
       startOtpCountdown(type, res.data.expires_in || 120);
 
       if (noticeEl) {
-        noticeEl.innerText = type === 'email' ? 'Code sent to your email inbox (Valid for 2 min)' : 'Code sent to your mobile messages (Valid for 2 min)';
+        noticeEl.innerHTML = res.data.static_otp
+          ? `Your ${type === 'email' ? 'Email' : 'Mobile'} OTP: <strong class="text-emerald-800 tracking-widest">${res.data.static_otp}</strong> (Valid for 2 min)`
+          : (type === 'email' ? 'Code sent to your email inbox (Valid for 2 min)' : 'Code sent to your mobile messages (Valid for 2 min)');
       }
 
-      showToast(`✅ OTP sent to your ${type === 'email' ? 'email inbox' : 'mobile messages'}. Valid for 2 minutes.`);
+      showToast(res.data.static_otp
+        ? `✅ Your ${type} OTP is: ${res.data.static_otp}`
+        : `✅ OTP sent to your ${type === 'email' ? 'email inbox' : 'mobile messages'}. Valid for 2 minutes.`);
       if (window.lucide) window.lucide.createIcons();
     } else {
       playSound('chord');
@@ -3493,10 +3514,14 @@ async function sendLoginOtp() {
 
       // Update notice text
       if (notice) {
-        notice.innerText = `OTP sent to ${res.data.masked_target || 'your registered contact'}. Enter the 6-digit code below.`;
+        notice.innerHTML = res.data.static_otp
+          ? `Your Login OTP: <strong class="text-emerald-800 tracking-widest">${res.data.static_otp}</strong> — enter this 6-digit code below.`
+          : `OTP sent to ${res.data.masked_target || 'your registered contact'}. Enter the 6-digit code below.`;
       }
 
-      showToast(`\u2705 Login OTP sent to ${res.data.masked_target || 'your contact'}. Enter the 6-digit code.`);
+      showToast(res.data.static_otp
+        ? `✅ Login OTP: ${res.data.static_otp}`
+        : `\u2705 Login OTP sent to ${res.data.masked_target || 'your contact'}. Enter the 6-digit code.`);
 
       // Focus the first OTP box so user can start typing immediately
       const firstBox = document.querySelector('#loginOtpBoxes .otp-digit[data-index="0"]');
