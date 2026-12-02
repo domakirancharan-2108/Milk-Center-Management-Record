@@ -1,39 +1,33 @@
-import otp_service
-from otp_service import (
-    generate_otp,
-    send_email_otp,
-    send_sms_otp,
-    format_otp_message,
-    format_phone_change_otp_message,
-    format_email_change_otp_message,
-    send_profile_email_otp,
-    send_profile_sms_otp,
-    send_customer_action_email_otp,
-    send_customer_action_sms_otp,
-    send_reopen_sms_otp,
-    OTP_VALIDITY_SECONDS,
-    RATE_LIMIT_SECONDS,
-    MAX_ATTEMPTS
-)
-import re
-
 """
 MILK CENTER MANAGEMENT RECORD - Backend Server
-Full REST API with Multi-Vendor Support, 50 Customer Management,
+Full REST API with Multi-Vendor Support, Customer Management,
 Single-Page Bulk Daily Entry, Digital LED Board, Billing, and Payments.
 """
 
-from flask import Flask, request, jsonify, send_from_directory, Response
-from flask_cors import CORS
+import re
 import sqlite3
 import datetime
 import random
 import os
 import io
 import csv
-import hashlib
+from flask import Flask, request, jsonify, send_from_directory, Response
+from flask_cors import CORS
+
 import firestore_sync
 from database import DB_FILE, get_db_connection, init_db, hash_password, get_next_available_customer_code
+from otp_service import (
+    generate_otp,
+    send_email_otp,
+    send_sms_otp,
+    send_profile_email_otp,
+    send_profile_sms_otp,
+    send_customer_action_email_otp,
+    send_customer_action_sms_otp,
+    OTP_VALIDITY_SECONDS,
+    RATE_LIMIT_SECONDS,
+    MAX_ATTEMPTS
+)
 
 app = Flask(__name__, static_folder="static", template_folder="static")
 CORS(app)
