@@ -112,7 +112,7 @@ def send_email_otp(to_email, username, otp):
           If you did not request this OTP, please ignore this email.
         </p>
         <div class="footer">
-          Nagarjuna Dairy Network • Pure &amp; Farm Fresh Record System
+          MILK CENTER MANAGEMENT RECORD &bull; Pure &amp; Farm Fresh Record System
         </div>
       </div>
     </body>

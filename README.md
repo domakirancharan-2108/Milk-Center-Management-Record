@@ -1,8 +1,8 @@
-# Nagarjuna Dairy - Complete Milk Center Management System
+# MILK CENTER MANAGEMENT RECORD
 
-A professional, full-featured **Milk Center Management System** built with **Python Flask**, **SQLite3**, **Tailwind CSS**, and modern vanilla JavaScript.
+A professional, full-featured **Milk Center Management System** built with **Python Flask**, **SQLite3**, **Cloud Firestore**, **Tailwind CSS**, and modern vanilla JavaScript.
 
-![Nagarjuna Dairy Logo](static/logo.svg)
+![MILK CENTER MANAGEMENT RECORD Logo](static/logo.jpg)
 
 ---
 
@@ -61,7 +61,6 @@ python app.py
 ```
 Server runs on: **`http://127.0.0.1:5000`**
 
-### 2. Default Login Credentials
-- **Username:** `nagarjuna_admin`
-- **Password:** `admin123`
-- Pre-seeded with 50 customers (`A0` to `E5`) and live delivery records.
+### 2. Getting Started
+- Open `http://127.0.0.1:5000` in your browser.
+- Click **Register** to create your vendor account (with email & mobile OTP verification), then **Login** to manage your dairy center, customers, daily milk entries, and billing.

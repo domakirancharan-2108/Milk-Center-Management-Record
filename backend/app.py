@@ -18,7 +18,7 @@ from otp_service import (
 import re
 
 """
-Nagarjuna Dairy - Complete Milk Center Management System Backend
+MILK CENTER MANAGEMENT RECORD - Backend Server
 Full REST API with Multi-Vendor Support, 50 Customer Management,
 Single-Page Bulk Daily Entry, Digital LED Board, Billing, and Payments.
 """
@@ -42,7 +42,7 @@ if not os.path.exists(os.path.join(os.path.dirname(__file__), "milk_center.db"))
     init_db()
 
 def get_active_vendor_id():
-    """Helper to extract active vendor ID from header, query or default to 1 (Nagarjuna Dairy)"""
+    """Helper to extract active vendor ID from header, query or default to 1"""
     v_id = request.headers.get('X-Vendor-ID') or request.args.get('vendor_id')
     if v_id and str(v_id).isdigit():
         return int(v_id)
@@ -54,6 +54,18 @@ CAPTCHA_STORE = {}
 @app.route('/')
 def index():
     resp = send_from_directory(app.static_folder, 'index.html')
+    resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+    return resp
+
+@app.route('/manifest.json')
+def manifest():
+    resp = send_from_directory(app.static_folder, 'manifest.json', mimetype='application/manifest+json')
+    resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+    return resp
+
+@app.route('/sw.js')
+def service_worker():
+    resp = send_from_directory(app.static_folder, 'sw.js', mimetype='application/javascript')
     resp.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
     return resp
 
@@ -268,7 +280,7 @@ def register_vendor():
     phone = data.get('phone', '').strip()
     password = data.get('password', '')
     confirm_password = data.get('confirm_password', '')
-    raw_dairy_name = data.get('dairy_name', '').strip() or 'NAGARJUNA DAIRY'
+    raw_dairy_name = data.get('dairy_name', '').strip() or 'MILK CENTER MANAGEMENT RECORD'
     captcha_key = data.get('captcha_key', '')
     captcha_answer = data.get('captcha_answer', '')
 
@@ -365,7 +377,7 @@ def register_vendor():
 
     return jsonify({
         "success": True,
-        "message": f"Welcome to Nagarjuna Dairy Network! Vendor account created for {full_name}.",
+        "message": f"Welcome to MILK CENTER MANAGEMENT RECORD! Vendor account created for {full_name}.",
         "vendor": dict(new_vendor)
     })
 
@@ -1580,7 +1592,7 @@ def get_digital_board_data():
     conn.close()
 
     return jsonify({
-        "dairy_name": vendor['dairy_name'] if vendor else "Nagarjuna Dairy",
+        "dairy_name": vendor['dairy_name'] if vendor else "MILK CENTER MANAGEMENT RECORD",
         "tagline": vendor['tagline'] if vendor else "Good for your health",
         "today_date": today_str,
         "total_customers": total_cust,
@@ -1683,7 +1695,7 @@ def get_monthly_billing():
         "period_label": period_label,
         "is_up_to_date": is_up_to_date,
         "generated_date": today_str,
-        "dairy_name": vendor['dairy_name'] if vendor else "Nagarjuna Dairy",
+        "dairy_name": vendor['dairy_name'] if vendor else "MILK CENTER MANAGEMENT RECORD",
         "tagline": vendor['tagline'] if vendor else "Good for your health",
         "phone": vendor['phone'] if vendor else "",
         "total_customers": len(bill_list),
@@ -1952,7 +1964,7 @@ def export_csv_report():
     return Response(
         csv_data,
         mimetype="text/csv",
-        headers={"Content-Disposition": f"attachment;filename=nagarjuna_dairy_collections_{month}.csv"}
+        headers={"Content-Disposition": f"attachment;filename=milk_center_collections_{month}.csv"}
     )
 
 
@@ -2396,6 +2408,6 @@ def permanent_delete_vendor_account():
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
-    print(f"Nagarjuna Dairy Management System running on http://127.0.0.1:{port}")
+    print(f"MILK CENTER MANAGEMENT RECORD running on http://127.0.0.1:{port}")
     app.run(host='0.0.0.0', port=port, debug=True)
 

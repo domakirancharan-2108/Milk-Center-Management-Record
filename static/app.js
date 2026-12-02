@@ -1,5 +1,5 @@
 /**
- * Nagarjuna Dairy - Milk Center Management System
+ * MILK CENTER MANAGEMENT RECORD - Frontend Controller
  * Full Frontend Controller: Audio Synthesizer, Live Digital Clock,
  * Single-Page Daily Entry, Multi-Vendor State, Digital Board, and A4 PDF Billing.
  */
@@ -7,10 +7,10 @@
 // Global State
 const STATE = {
   activeVendorId: 1,
-  activeVendorName: 'K. Nagarjuna Rao',
-  activeDairyName: 'Nagarjuna Dairy',
+  activeVendorName: 'Milk Center Owner',
+  activeDairyName: 'MILK CENTER MANAGEMENT RECORD',
   activeVendorPhone: '9848012345',
-  activeVendorEmail: 'nagarjuna@dairy.com',
+  activeVendorEmail: 'owner@milkcenter.com',
   activeVendorTagline: 'Good for your health',
   activeVendorAddress: 'Main Road, Dairy Farm Cluster',
   activeVendorRate: 60.0,
@@ -1827,7 +1827,7 @@ function shareBillOnWhatsApp(phone, name, month, days, total, paid, pending) {
   const cleanPhone = String(phone).replace(/\D/g, '');
   const phoneWithCountry = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
   const msg = encodeURIComponent(
-    `*NAGARJUNA DAIRY - MILK BILL STATEMENT*\n\n` +
+    `*MILK CENTER MANAGEMENT RECORD - MILK BILL STATEMENT*\n\n` +
     `Hello *${name}*,\n` +
     `Here is your milk delivery statement for *${month}*:\n` +
     `• Days Delivered: *${days} days*\n` +
@@ -1835,7 +1835,7 @@ function shareBillOnWhatsApp(phone, name, month, days, total, paid, pending) {
     `• Amount Paid: *Rs. ${Number(paid).toFixed(2)}*\n` +
     `• *Pending Outstanding Balance: Rs. ${Number(pending).toFixed(2)}*\n\n` +
     `Kindly settle any pending balance via Cash or UPI.\n` +
-    `*Nagarjuna Dairy* - "Good for your health"\n` +
+    `*MILK CENTER MANAGEMENT RECORD* - "Good for your health"\n` +
     `Helpline: +91 98480 12345`
   );
   window.open(`https://api.whatsapp.com/send?phone=${phoneWithCountry}&text=${msg}`, '_blank');
@@ -1997,12 +1997,12 @@ function openPrintBillModalFromData(data) {
   const c = data.customer;
 
   // Dynamic Dairy & Owner Details for Bill Header (per user request)
-  const dairyName = STATE.activeDairyName || 'Nagarjuna Dairy';
+  const dairyName = STATE.activeDairyName || 'MILK CENTER MANAGEMENT RECORD';
   const tagline = STATE.activeVendorTagline || 'Good for your health';
   const address = STATE.activeVendorAddress || 'Main Road, Dairy Farm Cluster';
   const phone = STATE.activeVendorPhone || '9848012345';
-  const email = STATE.activeVendorEmail || 'nagarjuna@dairy.com';
-  const owner = STATE.activeVendorName || 'K. Nagarjuna Rao';
+  const email = STATE.activeVendorEmail || 'owner@milkcenter.com';
+  const owner = STATE.activeVendorName || 'Milk Center Owner';
 
   const dName = document.getElementById('a4DairyName');
   if (dName) dName.innerText = dairyName;
@@ -2077,7 +2077,7 @@ function triggerDownloadPdfBill() {
   playSound('chime');
   const element = document.getElementById('printableBillArea');
   const custName = document.getElementById('a4CustName').innerText.replace(/\s+/g, '_');
-  const filename = `Nagarjuna_Dairy_Bill_${custName}.pdf`;
+  const filename = `Milk_Center_Bill_${custName}.pdf`;
 
   showToast("Generating high-definition PDF bill...");
 
@@ -2121,12 +2121,12 @@ async function openMonthlyMasterReportModal(month = '2026-11') {
   const d = res.data;
 
   // Dynamic Dairy & Owner Details for Master Sheet Header (per user request)
-  const dairyName = STATE.activeDairyName || 'Nagarjuna Dairy';
+  const dairyName = STATE.activeDairyName || 'MILK CENTER MANAGEMENT RECORD';
   const tagline = STATE.activeVendorTagline || 'Good for your health';
   const address = STATE.activeVendorAddress || 'Main Road, Dairy Farm Cluster';
   const phone = STATE.activeVendorPhone || '9848012345';
-  const email = STATE.activeVendorEmail || 'nagarjuna@dairy.com';
-  const owner = STATE.activeVendorName || 'K. Nagarjuna Rao';
+  const email = STATE.activeVendorEmail || 'owner@milkcenter.com';
+  const owner = STATE.activeVendorName || 'Milk Center Owner';
 
   const mmrName = document.getElementById('mmrDairyName');
   if (mmrName) mmrName.innerText = dairyName;
@@ -2212,7 +2212,7 @@ function triggerDownloadPdfMasterSheet() {
   const element = document.getElementById('printableMasterReportArea');
   const monthInput = document.getElementById('billingMonthInput');
   const month = monthInput ? monthInput.value : '2026-11';
-  const filename = `Nagarjuna_Dairy_Monthly_Master_Report_${month}.pdf`;
+  const filename = `Milk_Center_Monthly_Master_Report_${month}.pdf`;
 
   showToast("Generating high-definition Master Report PDF...");
 
@@ -2363,7 +2363,7 @@ async function loadReportsSummary() {
 function downloadExcelCsv() {
   playSound('chime');
   const month = document.getElementById('billingMonthInput') ? document.getElementById('billingMonthInput').value : '2026-11';
-  showToast("Downloading Nagarjuna Dairy Excel CSV...");
+  showToast("Downloading Milk Center Excel CSV...");
   window.location.href = `/api/reports/export-csv?month=${month}&vendor_id=${STATE.activeVendorId}`;
 }
 
@@ -2625,7 +2625,7 @@ function closeLoginModal() {
 function fillQuickLogin(username, password) {
   document.getElementById('loginUsername').value = username;
   document.getElementById('loginPassword').value = password;
-  showToast("Loaded Nagarjuna Dairy Admin credentials");
+  showToast("Loaded Admin credentials");
 }
 
 async function handleVendorRegistration(e) {
@@ -2646,7 +2646,7 @@ Please click "Send OTP" and verify both your ${missing.join(" and ")} to complet
 
   const uName = document.getElementById('regUsername').value.trim().toLowerCase();
   const fName = document.getElementById('regFullName').value.trim().toUpperCase();
-  const dName = (document.getElementById('regDairyName').value.trim() || 'NAGARJUNA DAIRY').toUpperCase();
+  const dName = (document.getElementById('regDairyName').value.trim() || 'MILK CENTER MANAGEMENT RECORD').toUpperCase();
   const pwd = document.getElementById('regPassword').value;
   const confPwd = document.getElementById('regConfirmPassword').value;
 
@@ -4143,136 +4143,9 @@ async function executePermanentAccountDeletion() {
   }
 }
 
-// ==============================================================
-// 21. PHONE APP INSTALL (PWA) & APK DOWNLOAD OPTION
-// ==============================================================
-let deferredPwaPrompt = null;
-
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   });
-}
-
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  deferredPwaPrompt = e;
-});
-
-function getMobileAppUrl() {
-  const host = window.location.hostname;
-  if (host === 'localhost' || host === '127.0.0.1') {
-    const port = window.location.port ? `:${window.location.port}` : '';
-    return `${window.location.protocol}//192.168.0.118${port}`;
-  }
-  return window.location.origin;
-}
-
-async function openPhoneAppModal() {
-  playSound('click');
-  const modal = document.getElementById('phoneAppModal');
-  if (modal) modal.classList.remove('hidden');
-
-  const mobileUrl = getMobileAppUrl();
-  const urlEl = document.getElementById('phoneAppCurrentUrl');
-  if (urlEl) urlEl.innerText = mobileUrl;
-
-  const qrContainer = document.getElementById('phoneAppQrCanvas');
-  if (qrContainer) {
-    qrContainer.innerHTML = '';
-    if (window.QRCode && typeof window.QRCode.toCanvas === 'function') {
-      const canvas = document.createElement('canvas');
-      window.QRCode.toCanvas(canvas, mobileUrl, {
-        width: 76,
-        margin: 1,
-        color: { dark: '#064e3b', light: '#ffffff' }
-      }, (err) => {
-        if (err) {
-          qrContainer.innerHTML = '<span class="text-slate-400 text-[9px] text-center px-1">QR Ready</span>';
-        } else {
-          canvas.className = 'w-full h-full object-contain';
-          qrContainer.appendChild(canvas);
-        }
-      });
-    } else {
-      qrContainer.innerHTML = '<span class="text-slate-400 text-[9px] text-center px-1">Open link</span>';
-    }
-  }
-
-  const badge = document.getElementById('apkAvailabilityBadge');
-  const desc = document.getElementById('apkStatusDescription');
-  const btnDl = document.getElementById('btnDownloadApkFile');
-
-  const res = await apiFetch('/api/app/apk-status');
-  if (res.ok && res.data.available) {
-    if (badge) {
-      badge.className = 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold';
-      badge.innerText = 'Ready';
-    }
-    if (desc) desc.innerHTML = 'Package <code>MILK_CENTER_MANAGEMENT_RECORD.apk</code> is ready to download. Note: For instant Android &amp; iPhone installation without Android Studio signing, use <strong>Add to Home Screen</strong> above.';
-    if (btnDl) btnDl.disabled = false;
-  } else {
-    if (badge) {
-      badge.className = 'px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold';
-      badge.innerText = 'Source Ready';
-    }
-    if (desc) {
-      desc.innerHTML = 'APK binary not yet compiled on this PC (Android Studio required). Use <strong>Add to Home Screen</strong> above for instant install on Android &amp; iPhone.';
-    }
-  }
-  if (window.lucide) window.lucide.createIcons();
-}
-
-function closePhoneAppModal() {
-  const modal = document.getElementById('phoneAppModal');
-  if (modal) modal.classList.add('hidden');
-}
-
-async function triggerPwaInstall() {
-  playSound('click');
-  if (deferredPwaPrompt) {
-    deferredPwaPrompt.prompt();
-    const { outcome } = await deferredPwaPrompt.userChoice;
-    deferredPwaPrompt = null;
-    if (outcome === 'accepted') {
-      showToast('MILK CENTER MANAGEMENT RECORD installed on your device!');
-      closePhoneAppModal();
-    }
-  } else {
-    const guide = document.getElementById('pwaManualGuide');
-    if (guide) guide.classList.remove('hidden');
-    showToast('Follow the manual steps shown in the box to add to your phone home screen.');
-  }
-}
-
-async function downloadAndroidApk() {
-  playSound('click');
-  const res = await apiFetch('/api/app/apk-status');
-  if (res.ok && res.data.available && res.data.download_url) {
-    const a = document.createElement('a');
-    a.href = res.data.download_url;
-    a.download = res.data.filename || 'MILK_CENTER_MANAGEMENT_RECORD.apk';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    showToast('Downloading MILK_CENTER_MANAGEMENT_RECORD.apk...');
-  } else {
-    playSound('chord');
-    showToast('APK file is not compiled yet. Use "Add to Home Screen" or build android_app/ in Android Studio.', true);
-  }
-}
-
-function copyPhoneAppUrl() {
-  playSound('click');
-  const url = getMobileAppUrl();
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(url).then(() => {
-      showToast('Phone link copied to clipboard!');
-    }).catch(() => {
-      showToast('URL: ' + url);
-    });
-  } else {
-    showToast('Open URL on phone: ' + url);
-  }
 }
 

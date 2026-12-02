@@ -1,0 +1,20 @@
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environment & local databases
+.env
+*.db
+*.sqlite3
+
+# IDE & Editor folders
+.idea/
+.vscode/
+*.iml
+
+# Android Studio build/cache
+android_app/.gradle/
+android_app/build/
+android_app/.idea/
+android_app/local.properties
