@@ -32,6 +32,7 @@ import os
 import io
 import csv
 import hashlib
+import firestore_sync
 from database import DB_FILE, get_db_connection, init_db, hash_password, get_next_available_customer_code
 
 app = Flask(__name__, static_folder="static", template_folder="static")
@@ -373,7 +374,11 @@ def register_vendor():
 
     new_vendor = conn.execute("SELECT id, username, full_name, email, phone, dairy_name, tagline, address FROM vendors WHERE id = ?",
                               (new_vendor_id,)).fetchone()
+    full_vendor_row = conn.execute("SELECT * FROM vendors WHERE id = ?", (new_vendor_id,)).fetchone()
     conn.close()
+
+    if full_vendor_row:
+        firestore_sync.upsert_doc("vendors", full_vendor_row["username"], dict(full_vendor_row))
 
     return jsonify({
         "success": True,
@@ -1123,6 +1128,9 @@ def add_customer():
     new_cust = conn.execute("SELECT * FROM customers WHERE id = ?", (new_id,)).fetchone()
     conn.close()
 
+    if new_cust:
+        firestore_sync.upsert_doc("customers", new_cust["customer_code"], dict(new_cust))
+
     return jsonify({
         "success": True,
         "message": f"Customer {name} (ID: {cust_code}) added successfully!",
@@ -1160,6 +1168,8 @@ def update_customer(cust_id):
 
     if not updated:
         return jsonify({"error": "Customer not found"}), 404
+
+    firestore_sync.upsert_doc("customers", updated["customer_code"], dict(updated))
 
     return jsonify({
         "success": True,
@@ -1367,11 +1377,25 @@ def save_all_daily_entries():
                 SET amount = ?, quantity = ?, updated_at = ?
                 WHERE id = ?
                 """, (amt, qty, now_ts, existing['id']))
+                rec_id = existing['id']
             else:
                 cursor.execute("""
                 INSERT INTO daily_collections (vendor_id, customer_id, collection_date, amount, quantity, shift, notes, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, '', ?, ?)
                 """, (vendor_id, cust_id, selected_date, amt, qty, session, now_ts, now_ts))
+                rec_id = cursor.lastrowid
+            firestore_sync.upsert_doc("daily_milk_records", f"{vendor_id}_{cust_id}_{selected_date}_{session}", {
+                "id": rec_id,
+                "vendor_id": vendor_id,
+                "customer_id": cust_id,
+                "collection_date": selected_date,
+                "amount": amt,
+                "quantity": qty,
+                "shift": session,
+                "notes": "",
+                "created_at": now_ts,
+                "updated_at": now_ts
+            })
             saved_count += 1
             total_daily_sum += amt
             total_qty_sum += qty
@@ -1379,6 +1403,7 @@ def save_all_daily_entries():
             # If amt is 0 or empty and an existing record was saved previously, delete
             if existing:
                 cursor.execute("DELETE FROM daily_collections WHERE id = ?", (existing['id'],))
+                firestore_sync.delete_doc("daily_milk_records", f"{vendor_id}_{cust_id}_{selected_date}_{session}")
 
     conn.commit()
     conn.close()
@@ -1859,6 +1884,17 @@ def record_payment():
     new_pid = cursor.lastrowid
     conn.commit()
 
+    firestore_sync.upsert_doc("payments", f"pay_{new_pid}", {
+        "id": new_pid,
+        "vendor_id": vendor_id,
+        "customer_id": int(cust_id),
+        "payment_date": payment_date,
+        "amount": amount,
+        "payment_method": method,
+        "remarks": remarks,
+        "created_at": now_ts
+    })
+
     # Recalculate customer's balance
     cust = conn.execute("SELECT name, customer_code FROM customers WHERE id = ?", (cust_id,)).fetchone()
     total_billed = conn.execute("SELECT COALESCE(SUM(amount), 0) FROM daily_collections WHERE customer_id = ?", (cust_id,)).fetchone()[0]
@@ -2225,6 +2261,7 @@ def delete_single_payment(payment_id):
     conn.execute("DELETE FROM payments WHERE id = ? AND vendor_id = ?", (payment_id, vendor_id))
     conn.commit()
     conn.close()
+    firestore_sync.delete_doc("payments", f"pay_{payment_id}")
     return jsonify({
         "success": True,
         "message": f"Payment of ₹{row['amount']:.2f} deleted successfully."
