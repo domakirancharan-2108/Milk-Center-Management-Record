@@ -392,14 +392,14 @@ def login_vendor():
     vendor = conn.execute("""
     SELECT id, username, full_name, email, phone, dairy_name, tagline, address 
     FROM vendors 
-    WHERE (username = ? OR email = ?) AND password_hash = ?
+    WHERE (LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)) AND password_hash = ?
     """, (user_or_email, user_or_email, pwd_hash)).fetchone()
     if not vendor:
         firestore_sync.hydrate_sqlite_from_firestore(conn)
         vendor = conn.execute("""
         SELECT id, username, full_name, email, phone, dairy_name, tagline, address 
         FROM vendors 
-        WHERE (username = ? OR email = ?) AND password_hash = ?
+        WHERE (LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)) AND password_hash = ?
         """, (user_or_email, user_or_email, pwd_hash)).fetchone()
     conn.close()
 
