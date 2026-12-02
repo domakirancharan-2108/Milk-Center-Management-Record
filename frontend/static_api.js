@@ -264,10 +264,11 @@
         });
       }
 
-      // 6. SEND / VERIFY LOGIN OTP & FORGOT PASSWORD
+      // 6. SEND / VERIFY LOGIN OTP & FORGOT PASSWORD (EMAIL ONLY)
       if (path === '/api/auth/send-login-otp' && method === 'POST') {
         const target = String(body.identifier || body.target || '').trim().toLowerCase();
-        const v = db.vendors.find((x) => x.phone === target || x.email === target || x.username === target);
+        if (!target || !target.includes('@')) return jsonRes(false, 400, { error: 'Please enter your registered email address.' });
+        const v = db.vendors.find((x) => x.email === target);
         if (!v) return jsonRes(false, 404, { error: 'Vendor account not found.' });
         const otp = genOtp();
         db.otps[`login_${target}`] = { otp, vendorId: v.id, exp: Date.now() + 600000 };
@@ -302,14 +303,13 @@
       }
 
       if (path === '/api/auth/forgot-password' && method === 'POST') {
-        const ident = String(body.identifier || '').trim().toLowerCase();
-        const v = db.vendors.find((x) => x.username === ident || x.email === ident || x.phone === ident);
+        const ident = String(body.username_or_email || body.identifier || '').trim().toLowerCase();
+        const v = db.vendors.find((x) => x.username === ident || x.email === ident);
         if (!v) return jsonRes(false, 404, { error: 'Account not found.' });
         const otp = genOtp();
-        db.otps[`reset_${ident}`] = { otp, vendorId: v.id, exp: Date.now() + 300000 };
+        db.otps[`reset_${v.email}`] = { otp, vendorId: v.id, exp: Date.now() + 300000 };
         saveDb(db);
-        if (typeof window.showToast === 'function') window.showToast(`Reset OTP: ${otp}`);
-        return jsonRes(true, 200, { success: true, static_otp: otp, email: v.email, message: `Reset OTP: ${otp}` });
+        return jsonRes(true, 200, { success: true, email: v.email, message: `Reset OTP sent to ${v.email}.` });
       }
 
       if (path === '/api/auth/reset-password' && method === 'POST') {

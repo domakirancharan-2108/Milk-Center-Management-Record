@@ -304,6 +304,22 @@ async function saveGlobalVendorMilkRate() {
 // ==============================================================
 // 4. WELCOME SCREEN & VENDOR SELECTION
 // ==============================================================
+function populateBillingMonthOptions() {
+  const sel = document.getElementById('billingMonthInput');
+  if (!sel || sel.tagName !== 'SELECT') return;
+  const shortMonths = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const now = new Date();
+  const curVal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const options = [];
+  for (let offset = -5; offset <= 2; offset++) {
+    const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+    const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const label = `${shortMonths[d.getMonth()]} ${d.getFullYear()}`;
+    options.push(`<option value="${val}" ${val === curVal ? 'selected' : ''}>${label}</option>`);
+  }
+  sel.innerHTML = options.join('');
+}
+
 function enterApplication() {
   playSound('chime');
   closeLoginModal();
@@ -321,6 +337,7 @@ function enterApplication() {
   STATE.dailyEntrySession = correctSession;
   loadActiveVendorProfile();
   loadVendorMilkRate();
+  populateBillingMonthOptions();
   switchDailySession(correctSession);
   populateCustomerDropdowns();
   loadCustomersTable();
@@ -743,14 +760,14 @@ async function sendReopenOtp() {
     });
 
     if (res.ok && res.data && res.data.success) {
-      if (maskedPhone && res.data.masked_phone) {
-        maskedPhone.innerText = res.data.masked_phone;
+      if (maskedPhone && (res.data.masked_email || res.data.masked_phone)) {
+        maskedPhone.innerText = res.data.masked_email || res.data.masked_phone;
       }
       if (noticeBox) noticeBox.classList.remove('hidden');
-      if (noticeText) noticeText.innerText = res.data.message || `OTP sent to ${res.data.phone}`;
+      if (noticeText) noticeText.innerText = res.data.message || `OTP sent to your registered email`;
 
       playSound('chime');
-      showToast(res.data.message || "OTP sent to your registered mobile number!");
+      showToast(res.data.message || "OTP sent to your registered email address!");
 
       // Setup 6 boxes and keep them empty (never show or pre-fill OTP in UI)
       setupOtpBoxes('verifyOtpBoxes');
@@ -2150,8 +2167,12 @@ async function openMonthlyMasterReportModal(month = '2026-11') {
     mmrContact.innerHTML = `${address} &bull; <strong>Owner:</strong> ${owner} &bull; <strong>Phone:</strong> +91 ${phone} &bull; <strong>Email:</strong> ${email}`;
   }
 
+  const [mYr, mMo] = String(month).split('-');
+  const shortMonths = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const shortPeriod = (mYr && mMo && shortMonths[Number(mMo) - 1]) ? `${shortMonths[Number(mMo) - 1]} ${mYr}` : month;
+
   const pLabel = document.getElementById('mmrPeriodLabel');
-  if (pLabel) pLabel.innerText = d.period_label || `${month} Statement`;
+  if (pLabel) pLabel.innerText = shortPeriod;
   const gDate = document.getElementById('mmrGeneratedDate');
   if (gDate) gDate.innerText = d.generated_date || new Date().toISOString().split('T')[0];
   const tCust = document.getElementById('mmrTotalCust');
@@ -2652,16 +2673,11 @@ function fillQuickLogin(username, password) {
 async function handleVendorRegistration(e) {
   e.preventDefault();
 
-  // Requirement 6: Allow registration only when BOTH email and mobile are successfully verified
-  if (!STATE.regEmailVerified || !STATE.regPhoneVerified) {
-    const missing = [];
-    if (!STATE.regEmailVerified) missing.push("Email Address");
-    if (!STATE.regPhoneVerified) missing.push("Mobile Number");
+  // Allow registration when Email Address is verified with OTP
+  if (!STATE.regEmailVerified) {
     playSound('chord');
-    showToast(`⚠️ Verification Required: Please verify your ${missing.join(" and ")} with OTP before registering.`, true);
-    alert(`Verification Required:
-
-Please click "Send OTP" and verify both your ${missing.join(" and ")} to complete registration.`);
+    showToast("⚠️ Verification Required: Please verify your Email Address with OTP before registering.", true);
+    alert("Verification Required:\n\nPlease click \"Send OTP\" and verify your Email Address to complete registration.");
     return;
   }
 
@@ -2796,13 +2812,8 @@ async function sendResetOtp() {
     playSound('chime');
     resetTargetEmail = res.data.email;
     setupOtpBoxes('fpOtpBoxes');
-    if (res.data.otp_demo) {
-      setOtpToBoxes('fpOtpBoxes', res.data.otp_demo);
-      const fpInp = document.getElementById('fpOtpInput');
-      if (fpInp) fpInp.value = res.data.otp_demo;
-    }
-    alert(`PASSWORD RESET OTP:\n\n${res.data.message}`);
-    showToast(`Reset OTP sent to ${res.data.email}`);
+    clearOtpBoxes('fpOtpBoxes');
+    showToast("Reset OTP sent to your registered email address.");
   } else {
     showToast(res.data.error || "User account not found", true);
   }
@@ -3024,20 +3035,9 @@ async function saveVendorProfile(e) {
 
   const newPhone = document.getElementById('vpPhone').value.trim();
   const newEmail = document.getElementById('vpEmail').value.trim();
-  const cleanPhone = newPhone.replace(/[^0-9]/g, '');
-  const cleanOrigPhone = (STATE.originalVendorPhone || '').replace(/[^0-9]/g, '');
-  const isPhoneChanged = cleanPhone !== cleanOrigPhone;
   const isEmailChanged = newEmail.toLowerCase() !== (STATE.originalVendorEmail || '').trim().toLowerCase();
 
-  const phoneOtp = (document.getElementById('vpPhoneOtp')?.value || '').trim();
   const emailOtp = (document.getElementById('vpEmailOtp')?.value || '').trim();
-
-  if (isPhoneChanged && !phoneOtp) {
-    playSound('chord');
-    showToast("Please enter the OTP sent to your old registered mobile number.", true);
-    alert("Phone Change Verification Required:\n\nPlease click 'Send OTP to Old Phone' and enter the 6-digit OTP code to update your mobile number.");
-    return;
-  }
 
   if (isEmailChanged && !emailOtp) {
     playSound('chord');
@@ -3088,7 +3088,6 @@ async function saveVendorProfile(e) {
     email: newEmail,
     tagline: document.getElementById('vpTagline').value.trim(),
     address: document.getElementById('vpAddress').value.trim(),
-    phone_otp: phoneOtp,
     email_otp: emailOtp,
     current_password: currPass,
     new_password: newPass,
@@ -3487,8 +3486,8 @@ async function sendLoginOtp() {
   const notice = document.getElementById('loginOtpNotice');
   const boxesSection = document.getElementById('loginOtpBoxesSection');
 
-  if (!identifier) {
-    showToast("Please enter your registered mobile, username or email", true);
+  if (!identifier || !identifier.includes('@')) {
+    showToast("Please enter your registered email address", true);
     if (idInput) idInput.focus();
     return;
   }
@@ -3680,21 +3679,9 @@ function resetCustomerActionsOtpGate() {
 
 function selectCustomerActionOtpChannel(channel, silent = false) {
   if (!silent) playSound('click');
-  custActionOtpChannel = channel === 'phone' ? 'phone' : 'email';
-
-  const btnEmail = document.getElementById('cdmOtpChanEmail');
-  const btnPhone = document.getElementById('cdmOtpChanPhone');
+  custActionOtpChannel = 'email';
   const sendBtnText = document.getElementById('btnSendCustActionOtpText');
-
-  if (custActionOtpChannel === 'email') {
-    if (btnEmail) btnEmail.className = 'px-3 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 border border-emerald-600 transition shadow-sm';
-    if (btnPhone) btnPhone.className = 'px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 border border-slate-200 transition';
-    if (sendBtnText && custActionOtpCooldown <= 0) sendBtnText.innerText = 'Send Email OTP';
-  } else {
-    if (btnPhone) btnPhone.className = 'px-3 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 border border-emerald-600 transition shadow-sm';
-    if (btnEmail) btnEmail.className = 'px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 border border-slate-200 transition';
-    if (sendBtnText && custActionOtpCooldown <= 0) sendBtnText.innerText = 'Send Phone OTP';
-  }
+  if (sendBtnText && custActionOtpCooldown <= 0) sendBtnText.innerText = 'Send Email OTP';
 }
 
 async function sendCustomerActionOtp() {

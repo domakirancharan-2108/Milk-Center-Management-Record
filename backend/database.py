@@ -9,7 +9,10 @@ import datetime
 import os
 import hashlib
 
-DB_FILE = os.path.join(os.path.dirname(__file__), "milk_center.db")
+if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
+    DB_FILE = "/tmp/milk_center.db"
+else:
+    DB_FILE = os.path.join(os.path.dirname(__file__), "milk_center.db")
 
 def get_db_connection():
     conn = sqlite3.connect(DB_FILE)
@@ -134,7 +137,13 @@ def init_db():
     print("Database initialized successfully for MILK CENTER MANAGEMENT RECORD!")
 
 def seed_master_data(conn):
-    """No-op: keep database clean without auto-seeding demo accounts or dummy customers."""
+    """Hydrate SQLite from Cloud Firestore when starting fresh on Vercel serverless."""
+    if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
+        try:
+            from firestore_sync import hydrate_sqlite_from_firestore
+            hydrate_sqlite_from_firestore(conn)
+        except Exception as exc:
+            print(f"Firestore hydration skipped: {exc}")
     return
 
 

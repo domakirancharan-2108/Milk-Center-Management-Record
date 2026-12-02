@@ -32,13 +32,14 @@ import os
 import io
 import csv
 import hashlib
-from database import get_db_connection, init_db, hash_password, get_next_available_customer_code
+import firestore_sync
+from database import DB_FILE, get_db_connection, init_db, hash_password, get_next_available_customer_code
 
 app = Flask(__name__, static_folder="static", template_folder="static")
 CORS(app)
 
 # Ensure database exists
-if not os.path.exists(os.path.join(os.path.dirname(__file__), "milk_center.db")):
+if not os.path.exists(DB_FILE):
     init_db()
 
 def get_active_vendor_id():
@@ -318,9 +319,7 @@ def register_vendor():
     if password != confirm_password:
         return jsonify({"error": "Passwords do not match."}), 400
 
-    # Requirement 6: Registration Conditions - Allow registration only when BOTH email and mobile are successfully verified
-    clean_phone = re.sub(r'[^0-9]', '', phone)
-    phone_target = clean_phone[-10:] if len(clean_phone) >= 10 else clean_phone
+    # Registration Condition: Verify Email Address with OTP
     email_target = email.lower()
 
     conn_check = get_db_connection()
@@ -328,18 +327,11 @@ def register_vendor():
         SELECT id FROM otp_codes 
         WHERE target = ? AND otp_type = 'email' AND is_verified = 1
     """, (email_target,)).fetchone()
-    phone_ver = conn_check.execute("""
-        SELECT id FROM otp_codes 
-        WHERE target = ? AND otp_type = 'mobile' AND is_verified = 1
-    """, (phone_target,)).fetchone()
 
-    if not email_ver or not phone_ver:
-        missing = []
-        if not email_ver: missing.append("Email Address")
-        if not phone_ver: missing.append("Mobile Number")
+    if not email_ver:
         conn_check.close()
         return jsonify({
-            "error": f"Verification required: Please verify your {', '.join(missing)} with OTP before registering."
+            "error": "Verification required: Please verify your Email Address with OTP before registering."
         }), 400
     conn_check.close()
 
@@ -373,7 +365,11 @@ def register_vendor():
 
     new_vendor = conn.execute("SELECT id, username, full_name, email, phone, dairy_name, tagline, address FROM vendors WHERE id = ?",
                               (new_vendor_id,)).fetchone()
+    full_vendor_row = conn.execute("SELECT * FROM vendors WHERE id = ?", (new_vendor_id,)).fetchone()
     conn.close()
+
+    if full_vendor_row:
+        firestore_sync.upsert_doc("vendors", full_vendor_row["username"], dict(full_vendor_row))
 
     return jsonify({
         "success": True,
@@ -404,6 +400,13 @@ def login_vendor():
     FROM vendors 
     WHERE (username = ? OR email = ?) AND password_hash = ?
     """, (user_or_email, user_or_email, pwd_hash)).fetchone()
+    if not vendor:
+        firestore_sync.hydrate_sqlite_from_firestore(conn)
+        vendor = conn.execute("""
+        SELECT id, username, full_name, email, phone, dairy_name, tagline, address 
+        FROM vendors 
+        WHERE (username = ? OR email = ?) AND password_hash = ?
+        """, (user_or_email, user_or_email, pwd_hash)).fetchone()
     conn.close()
 
     if not vendor:
@@ -418,27 +421,34 @@ def login_vendor():
 
 @app.route('/api/auth/send-login-otp', methods=['POST'])
 def send_login_otp():
-    """Sends OTP to vendor mobile or email for passwordless OTP login"""
+    """Sends OTP to vendor's registered email for passwordless OTP login"""
     data = request.json or {}
-    identifier = data.get('identifier', '').strip()
+    identifier = data.get('identifier', '').strip().lower()
     
-    if not identifier:
-        return jsonify({"error": "Please enter your registered username, phone, or email"}), 400
+    if not identifier or '@' not in identifier:
+        return jsonify({"error": "Please enter your registered email address"}), 400
         
     conn = get_db_connection()
     vendor = conn.execute("""
         SELECT id, username, full_name, email, phone, dairy_name 
         FROM vendors 
-        WHERE username = ? OR email = ? OR phone = ?
-    """, (identifier, identifier, identifier)).fetchone()
+        WHERE LOWER(email) = ?
+    """, (identifier,)).fetchone()
+    if not vendor:
+        firestore_sync.hydrate_sqlite_from_firestore(conn)
+        vendor = conn.execute("""
+            SELECT id, username, full_name, email, phone, dairy_name 
+            FROM vendors 
+            WHERE LOWER(email) = ?
+        """, (identifier,)).fetchone()
     
     if not vendor:
         conn.close()
-        return jsonify({"error": "No vendor account found matching this. Please check or register."}), 404
+        return jsonify({"error": "No vendor account found matching this email. Please check or register."}), 404
         
-    phone = str(vendor['phone'] or '').strip()
-    target = phone if phone else str(vendor['email'])
-    masked = target[:2] + "******" + target[-2:] if len(target) >= 4 else target
+    target = str(vendor['email']).strip().lower()
+    parts = target.split('@')
+    masked = (parts[0][:2] + "***@" + parts[1]) if len(parts) == 2 and len(parts[0]) >= 2 else target
     
     otp = generate_otp()
     expires = (datetime.datetime.now() + datetime.timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
@@ -451,11 +461,7 @@ def send_login_otp():
     conn.commit()
     conn.close()
 
-    # Deliver OTP via real Email/SMS
-    if '@' in target:
-        success, send_msg = send_email_otp(target, vendor['username'], otp)
-    else:
-        success, send_msg = send_sms_otp(target, vendor['username'], otp)
+    success, send_msg = send_email_otp(target, vendor['username'], otp)
     
     return jsonify({
         "success": True,
@@ -465,27 +471,26 @@ def send_login_otp():
 
 @app.route('/api/auth/login-with-otp', methods=['POST'])
 def login_with_otp():
-    """Verifies OTP and logs in vendor without password"""
+    """Verifies Email OTP and logs in vendor without password"""
     data = request.json or {}
-    identifier = data.get('identifier', '').strip()
+    identifier = data.get('identifier', '').strip().lower()
     otp = str(data.get('otp', '')).strip()
     
     if not identifier or not otp:
-        return jsonify({"error": "Identifier and 6-digit OTP are required"}), 400
+        return jsonify({"error": "Registered email and 6-digit OTP are required"}), 400
         
     conn = get_db_connection()
     vendor = conn.execute("""
         SELECT id, username, full_name, email, phone, dairy_name, tagline, address 
         FROM vendors 
-        WHERE username = ? OR email = ? OR phone = ?
-    """, (identifier, identifier, identifier)).fetchone()
+        WHERE LOWER(email) = ?
+    """, (identifier,)).fetchone()
     
     if not vendor:
         conn.close()
         return jsonify({"error": "Vendor not found"}), 404
         
-    phone = str(vendor['phone'] or '').strip()
-    target = phone if phone else str(vendor['email'])
+    target = str(vendor['email']).strip().lower()
     now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     
     row = conn.execute("""
@@ -516,15 +521,21 @@ def forgot_password():
 
     conn = get_db_connection()
     vendor = conn.execute(
-        "SELECT id, username, email, phone, full_name FROM vendors WHERE username = ? OR email = ?",
+        "SELECT id, username, email, phone, full_name FROM vendors WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)",
         (user_or_email, user_or_email)
     ).fetchone()
+    if not vendor:
+        firestore_sync.hydrate_sqlite_from_firestore(conn)
+        vendor = conn.execute(
+            "SELECT id, username, email, phone, full_name FROM vendors WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)",
+            (user_or_email, user_or_email)
+        ).fetchone()
 
     if not vendor:
         conn.close()
-        return jsonify({"error": "No vendor account found with this username/email"}), 404
+        return jsonify({"error": "No vendor account found with this email"}), 404
 
-    otp = str(random.randint(100000, 999999))
+    otp = generate_otp()
     expires = (datetime.datetime.now() + datetime.timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
 
     conn.execute("DELETE FROM otp_codes WHERE target = ? AND otp_type = 'reset'", (vendor['email'],))
@@ -533,10 +544,11 @@ def forgot_password():
     conn.commit()
     conn.close()
 
+    send_email_otp(vendor['email'], vendor['username'], otp)
+
     return jsonify({
         "success": True,
-        "message": f"Password reset OTP sent to {vendor['email']}. Your Reset OTP is: {otp}",
-        "otp_demo": otp,
+        "message": f"Password reset OTP sent to {vendor['email']}. Please check your email inbox.",
         "email": vendor['email']
     })
 
@@ -568,7 +580,10 @@ def reset_password():
     conn.execute("UPDATE vendors SET password_hash = ? WHERE email = ?", (new_hash, email))
     conn.execute("DELETE FROM otp_codes WHERE target = ? AND otp_type = 'reset'", (email,))
     conn.commit()
+    updated_v = conn.execute("SELECT * FROM vendors WHERE email = ?", (email,)).fetchone()
     conn.close()
+    if updated_v:
+        firestore_sync.upsert_doc("vendors", updated_v["username"], dict(updated_v))
 
     return jsonify({
         "success": True,
@@ -707,39 +722,7 @@ def vendor_profile_endpoint():
     now = datetime.datetime.now()
 
     # 1. PHONE NUMBER CHANGE: Requires OTP to old registered phone
-    old_phone = vendor['phone'] or ''
-    clean_old = re.sub(r'[^0-9]', '', old_phone)
-    clean_new = re.sub(r'[^0-9]', '', phone)
-    if clean_old != clean_new:
-        phone_otp = str(data.get('phone_otp', '')).strip()
-        if not phone_otp:
-            conn.close()
-            return jsonify({"error": "To change phone number, please enter the 6-digit OTP sent to your old registered mobile number."}), 400
-        db_phone_target = clean_old[-10:] if len(clean_old) >= 10 else clean_old
-        row = conn.execute("""
-            SELECT id, otp, expires_at, attempts FROM otp_codes
-            WHERE target = ? AND otp_type = 'profile_phone'
-            ORDER BY id DESC LIMIT 1
-        """, (db_phone_target,)).fetchone()
-        if not row:
-            conn.close()
-            return jsonify({"error": "No OTP found for old phone number. Please click 'Send OTP to Old Phone' first."}), 400
-        if row['attempts'] >= MAX_ATTEMPTS:
-            conn.close()
-            return jsonify({"error": "Maximum OTP verification attempts exceeded for phone change. Please click 'Send OTP' again."}), 400
-        try:
-            expires_dt = datetime.datetime.strptime(row['expires_at'], "%Y-%m-%d %H:%M:%S")
-            if now > expires_dt:
-                conn.close()
-                return jsonify({"error": "Phone change OTP has expired (valid for 2 minutes). Please click 'Send OTP' again."}), 400
-        except Exception:
-            pass
-        if str(row['otp']).strip() != phone_otp:
-            conn.execute("UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ?", (row['id'],))
-            conn.commit()
-            conn.close()
-            return jsonify({"error": "Invalid OTP code for old registered mobile number."}), 400
-        conn.execute("UPDATE otp_codes SET is_verified = 1 WHERE id = ?", (row['id'],))
+    # 1. PHONE NUMBER CHANGE: Allowed directly without OTP verification
 
     # 2. EMAIL ADDRESS CHANGE: Requires OTP to old registered email
     old_email = (vendor['email'] or '').strip().lower()
@@ -813,7 +796,10 @@ def vendor_profile_endpoint():
     conn.commit()
 
     updated = conn.execute("SELECT id, username, full_name, email, phone, dairy_name, tagline, address, default_milk_rate FROM vendors WHERE id = ?", (vendor_id,)).fetchone()
+    full_updated = conn.execute("SELECT * FROM vendors WHERE id = ?", (vendor_id,)).fetchone()
     conn.close()
+    if full_updated:
+        firestore_sync.upsert_doc("vendors", full_updated["username"], dict(full_updated))
 
     return jsonify({
         "success": True,
@@ -850,7 +836,7 @@ def verify_registered_phone():
 
 @app.route('/api/auth/send-reopen-otp', methods=['POST'])
 def send_reopen_otp():
-    """Sends OTP to the registered phone number of active vendor for Reopen & Edit authorization (strictly no OTP in response)"""
+    """Sends OTP to the registered email of active vendor for Reopen & Edit authorization"""
     vendor_id = get_active_vendor_id()
     conn = get_db_connection()
     vendor = conn.execute("SELECT id, username, phone, full_name, email FROM vendors WHERE id = ?", (vendor_id,)).fetchone()
@@ -859,34 +845,34 @@ def send_reopen_otp():
         conn.close()
         return jsonify({"success": False, "error": "Active vendor session not found. Please login first."}), 401
 
-    raw_phone = str(vendor['phone'] or '').strip()
-    clean_digits = re.sub(r'[^0-9]', '', raw_phone)
-    db_target = clean_digits[-10:] if len(clean_digits) >= 10 else clean_digits
-    if not db_target:
+    raw_email = str(vendor['email'] or '').strip().lower()
+    if not raw_email:
         conn.close()
-        return jsonify({"success": False, "error": "No registered phone number found for this vendor account."}), 400
+        return jsonify({"success": False, "error": "No registered email address found for this vendor account."}), 400
 
-    masked_phone = raw_phone[:2] + "******" + raw_phone[-2:] if len(raw_phone) >= 4 else raw_phone
+    parts = raw_email.split('@')
+    masked_email = (parts[0][:2] + "***@" + parts[1]) if len(parts) == 2 and len(parts[0]) >= 2 else raw_email
     otp = generate_otp()
     now = datetime.datetime.now()
     now_str = now.strftime("%Y-%m-%d %H:%M:%S")
     expires = (now + datetime.timedelta(seconds=OTP_VALIDITY_SECONDS)).strftime("%Y-%m-%d %H:%M:%S")
     username = vendor['full_name'] or vendor['username'] or 'Vendor'
 
-    conn.execute("DELETE FROM otp_codes WHERE target = ? AND otp_type = 'reopen'", (db_target,))
+    conn.execute("DELETE FROM otp_codes WHERE target = ? AND otp_type = 'reopen'", (raw_email,))
     conn.execute("""
         INSERT INTO otp_codes (target, otp, otp_type, expires_at, username, is_verified, attempts, created_at)
         VALUES (?, ?, 'reopen', ?, ?, 0, 0, ?)
-    """, (db_target, otp, expires, username, now_str))
+    """, (raw_email, otp, expires, username, now_str))
     conn.commit()
     conn.close()
 
-    send_reopen_sms_otp(raw_phone, username, otp)
+    send_email_otp(raw_email, username, otp)
 
     return jsonify({
         "success": True,
-        "message": f"Verification OTP sent to your registered mobile {masked_phone}. Please check your phone messages.",
-        "masked_phone": masked_phone,
+        "message": f"Verification OTP sent to your registered email {masked_email}. Please check your inbox.",
+        "masked_email": masked_email,
+        "masked_phone": masked_email,
         "expires_in": OTP_VALIDITY_SECONDS
     })
 
@@ -901,14 +887,13 @@ def verify_reopen_otp():
         return jsonify({"success": False, "error": "Please enter the 6-digit OTP code."}), 400
 
     conn = get_db_connection()
-    vendor = conn.execute("SELECT id, phone FROM vendors WHERE id = ?", (vendor_id,)).fetchone()
+    vendor = conn.execute("SELECT id, email FROM vendors WHERE id = ?", (vendor_id,)).fetchone()
 
     if not vendor:
         conn.close()
         return jsonify({"success": False, "error": "Active vendor session not found."}), 401
 
-    clean_digits = re.sub(r'[^0-9]', '', str(vendor['phone'] or ''))
-    db_target = clean_digits[-10:] if len(clean_digits) >= 10 else clean_digits
+    db_target = str(vendor['email'] or '').strip().lower()
     now = datetime.datetime.now()
 
     row = conn.execute(
@@ -1123,6 +1108,9 @@ def add_customer():
     new_cust = conn.execute("SELECT * FROM customers WHERE id = ?", (new_id,)).fetchone()
     conn.close()
 
+    if new_cust:
+        firestore_sync.upsert_doc("customers", new_cust["customer_code"], dict(new_cust))
+
     return jsonify({
         "success": True,
         "message": f"Customer {name} (ID: {cust_code}) added successfully!",
@@ -1160,6 +1148,8 @@ def update_customer(cust_id):
 
     if not updated:
         return jsonify({"error": "Customer not found"}), 404
+
+    firestore_sync.upsert_doc("customers", updated["customer_code"], dict(updated))
 
     return jsonify({
         "success": True,
@@ -1367,11 +1357,25 @@ def save_all_daily_entries():
                 SET amount = ?, quantity = ?, updated_at = ?
                 WHERE id = ?
                 """, (amt, qty, now_ts, existing['id']))
+                rec_id = existing['id']
             else:
                 cursor.execute("""
                 INSERT INTO daily_collections (vendor_id, customer_id, collection_date, amount, quantity, shift, notes, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, '', ?, ?)
                 """, (vendor_id, cust_id, selected_date, amt, qty, session, now_ts, now_ts))
+                rec_id = cursor.lastrowid
+            firestore_sync.upsert_doc("daily_milk_records", f"{vendor_id}_{cust_id}_{selected_date}_{session}", {
+                "id": rec_id,
+                "vendor_id": vendor_id,
+                "customer_id": cust_id,
+                "collection_date": selected_date,
+                "amount": amt,
+                "quantity": qty,
+                "shift": session,
+                "notes": "",
+                "created_at": now_ts,
+                "updated_at": now_ts
+            })
             saved_count += 1
             total_daily_sum += amt
             total_qty_sum += qty
@@ -1379,6 +1383,7 @@ def save_all_daily_entries():
             # If amt is 0 or empty and an existing record was saved previously, delete
             if existing:
                 cursor.execute("DELETE FROM daily_collections WHERE id = ?", (existing['id'],))
+                firestore_sync.delete_doc("daily_milk_records", f"{vendor_id}_{cust_id}_{selected_date}_{session}")
 
     conn.commit()
     conn.close()
@@ -1859,6 +1864,17 @@ def record_payment():
     new_pid = cursor.lastrowid
     conn.commit()
 
+    firestore_sync.upsert_doc("payments", f"pay_{new_pid}", {
+        "id": new_pid,
+        "vendor_id": vendor_id,
+        "customer_id": int(cust_id),
+        "payment_date": payment_date,
+        "amount": amount,
+        "payment_method": method,
+        "remarks": remarks,
+        "created_at": now_ts
+    })
+
     # Recalculate customer's balance
     cust = conn.execute("SELECT name, customer_code FROM customers WHERE id = ?", (cust_id,)).fetchone()
     total_billed = conn.execute("SELECT COALESCE(SUM(amount), 0) FROM daily_collections WHERE customer_id = ?", (cust_id,)).fetchone()[0]
@@ -1998,12 +2014,9 @@ def is_customer_action_otp_verified(conn, vendor_id):
 
 @app.route('/api/vendor/send-customer-action-otp', methods=['POST'])
 def send_customer_action_otp():
-    """Sends 6-digit OTP to vendor's registered email or phone to authorize Customer Actions."""
+    """Sends 6-digit OTP to vendor's registered email to authorize Customer Actions."""
     vendor_id = get_active_vendor_id()
-    data = request.json or {}
-    channel = data.get('channel', 'email').strip().lower()
-    if channel not in ('email', 'phone'):
-        return jsonify({"error": "Channel must be 'email' or 'phone'."}), 400
+    channel = 'email'
 
     conn = get_db_connection()
     vendor = conn.execute("SELECT id, username, full_name, email, phone FROM vendors WHERE id = ?", (vendor_id,)).fetchone()
@@ -2225,6 +2238,7 @@ def delete_single_payment(payment_id):
     conn.execute("DELETE FROM payments WHERE id = ? AND vendor_id = ?", (payment_id, vendor_id))
     conn.commit()
     conn.close()
+    firestore_sync.delete_doc("payments", f"pay_{payment_id}")
     return jsonify({
         "success": True,
         "message": f"Payment of ₹{row['amount']:.2f} deleted successfully."
@@ -2392,7 +2406,11 @@ def permanent_delete_vendor_account():
         conn.close()
         return jsonify({"error": "Incorrect password. Account deletion cancelled."}), 400
 
-    # Wipe all associated data for this vendor
+    # Wipe all associated data for this vendor (SQLite + Firestore)
+    cust_codes = [r['customer_code'] for r in conn.execute("SELECT customer_code FROM customers WHERE vendor_id = ?", (vendor_id,)).fetchall()]
+    pay_ids = [r['id'] for r in conn.execute("SELECT id FROM payments WHERE vendor_id = ?", (vendor_id,)).fetchall()]
+    col_rows = conn.execute("SELECT customer_id, collection_date, shift FROM daily_collections WHERE vendor_id = ?", (vendor_id,)).fetchall()
+
     conn.execute("DELETE FROM daily_collections WHERE vendor_id = ?", (vendor_id,))
     conn.execute("DELETE FROM payments WHERE vendor_id = ?", (vendor_id,))
     conn.execute("DELETE FROM customers WHERE vendor_id = ?", (vendor_id,))
@@ -2400,6 +2418,14 @@ def permanent_delete_vendor_account():
     conn.execute("DELETE FROM vendors WHERE id = ?", (vendor_id,))
     conn.commit()
     conn.close()
+
+    firestore_sync.delete_doc("vendors", v['username'])
+    for code in cust_codes:
+        firestore_sync.delete_doc("customers", code)
+    for pid in pay_ids:
+        firestore_sync.delete_doc("payments", f"pay_{pid}")
+    for cr in col_rows:
+        firestore_sync.delete_doc("daily_milk_records", f"{vendor_id}_{cr['customer_id']}_{cr['collection_date']}_{cr['shift']}")
 
     return jsonify({
         "success": True,
