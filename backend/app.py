@@ -352,9 +352,9 @@ def register_vendor():
     new_vendor_id = cursor.lastrowid
     conn.commit()
 
-    # Delete consumed registration OTPs so they can never be reused
-    conn.execute("DELETE FROM otp_codes WHERE (target = ? AND otp_type = 'email') OR (target = ? AND otp_type = 'mobile')",
-                 (email_target, phone_target))
+    # Delete consumed registration OTP so it can never be reused
+    conn.execute("DELETE FROM otp_codes WHERE target = ? AND otp_type = 'email'",
+                 (email_target,))
     conn.commit()
 
     new_vendor = conn.execute("SELECT id, username, full_name, email, phone, dairy_name, tagline, address FROM vendors WHERE id = ?",
