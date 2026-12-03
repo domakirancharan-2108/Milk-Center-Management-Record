@@ -192,6 +192,11 @@ function switchTab(viewId) {
     activeBtn.classList.remove('text-slate-700');
   }
 
+  // Blur active element so mobile touch focus doesn't stick on previous nav button
+  if (document.activeElement && typeof document.activeElement.blur === 'function') {
+    document.activeElement.blur();
+  }
+
   // Highlight mobile bottom nav item
   document.querySelectorAll('.mobile-nav-item').forEach(item => {
     item.classList.remove('active', 'text-emerald-700');
@@ -305,19 +310,39 @@ async function saveGlobalVendorMilkRate() {
 // 4. WELCOME SCREEN & VENDOR SELECTION
 // ==============================================================
 function populateBillingMonthOptions() {
-  const sel = document.getElementById('billingMonthInput');
-  if (!sel || sel.tagName !== 'SELECT') return;
-  const shortMonths = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const shortMonths = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
   const now = new Date();
   const curVal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const options = [];
-  for (let offset = -5; offset <= 2; offset++) {
-    const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
-    const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    const label = `${shortMonths[d.getMonth()]} ${d.getFullYear()}`;
-    options.push(`<option value="${val}" ${val === curVal ? 'selected' : ''}>${label}</option>`);
+
+  const sel = document.getElementById('billingMonthInput');
+  if (sel && sel.tagName === 'SELECT') {
+    const options = [];
+    for (let offset = -5; offset <= 2; offset++) {
+      const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+      const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const label = `${shortMonths[d.getMonth()]} ${d.getFullYear()}`;
+      options.push(`<option value="${val}" ${val === curVal ? 'selected' : ''}>${label}</option>`);
+    }
+    sel.innerHTML = options.join('');
   }
-  sel.innerHTML = options.join('');
+
+  const histSel = document.getElementById('recordFilterMonth');
+  if (histSel && histSel.tagName === 'SELECT') {
+    const hOpts = ['<option value="">ALL MONTHS</option>'];
+    for (let offset = -5; offset <= 2; offset++) {
+      const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+      const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const label = `${shortMonths[d.getMonth()]} ${d.getFullYear()}`;
+      hOpts.push(`<option value="${val}">${label}</option>`);
+    }
+    histSel.innerHTML = hOpts.join('');
+  }
+}
+
+function formatDateDDMMYYYY(isoDate) {
+  if (!isoDate || !String(isoDate).includes('-')) return isoDate || '';
+  const [y, m, d] = String(isoDate).split('-');
+  return `${d}/${m}/${y}`;
 }
 
 function enterApplication() {
@@ -332,15 +357,17 @@ function enterApplication() {
     }, 400);
   }
 
-  // Now load all vendor data fresh after login
+  // Load all vendor data in parallel for fast startup
   const correctSession = getCorrectSessionFromIST();
   STATE.dailyEntrySession = correctSession;
-  loadActiveVendorProfile();
-  loadVendorMilkRate();
   populateBillingMonthOptions();
   switchDailySession(correctSession);
-  populateCustomerDropdowns();
-  loadCustomersTable();
+  Promise.all([
+    loadActiveVendorProfile(),
+    loadVendorMilkRate(),
+    populateCustomerDropdowns(),
+    loadCustomersTable()
+  ]).catch(err => console.warn('Parallel init warning:', err));
 
   switchTab('daily-entry-view');
 
@@ -599,13 +626,35 @@ function switchDailySession(session) {
 
 async function loadDailyEntrySheet() {
   const dateInput = document.getElementById('dailyEntryDate');
-  const selectedDate = dateInput ? dateInput.value : new Date().toISOString().split('T')[0];
+  const todayObj = new Date();
+  const todayIso = todayObj.toISOString().split('T')[0];
+  const yestObj = new Date(todayObj.getTime() - 86400000);
+  const yesterdayIso = yestObj.toISOString().split('T')[0];
+  const selectedDate = (dateInput && dateInput.value) ? dateInput.value : todayIso;
+  const formattedDate = formatDateDDMMYYYY(selectedDate);
+
+  // Update DD/MM/YYYY visible label and dynamic Today/Yesterday badge
+  const fmtEl = document.getElementById('dailyEntryDateFormatted');
+  if (fmtEl) fmtEl.innerText = formattedDate;
+  const badgeBtn = document.getElementById('dailyDateBadgeBtn');
+  if (badgeBtn) {
+    if (selectedDate === todayIso) {
+      badgeBtn.innerText = 'Today';
+      badgeBtn.className = 'bg-emerald-200 hover:bg-emerald-300 text-emerald-950 text-[11px] font-bold px-2.5 py-1 rounded-lg transition whitespace-nowrap';
+    } else if (selectedDate === yesterdayIso) {
+      badgeBtn.innerText = 'Yesterday';
+      badgeBtn.className = 'bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-bold px-2.5 py-1 rounded-lg transition whitespace-nowrap';
+    } else {
+      badgeBtn.innerText = formattedDate;
+      badgeBtn.className = 'bg-slate-200 hover:bg-emerald-200 text-slate-800 text-[11px] font-bold px-2.5 py-1 rounded-lg transition whitespace-nowrap';
+    }
+  }
 
   // Update header text
   const dispDate = document.getElementById('dailySheetSelectedDateDisplay');
-  if (dispDate) dispDate.innerText = `${selectedDate} (${STATE.dailyEntrySession})`;
+  if (dispDate) dispDate.innerText = `${formattedDate} (${STATE.dailyEntrySession})`;
   const botDate = document.getElementById('dailyBottomDateDisplay');
-  if (botDate) botDate.innerText = `${selectedDate} (${STATE.dailyEntrySession})`;
+  if (botDate) botDate.innerText = `${formattedDate} (${STATE.dailyEntrySession})`;
 
   const res = await apiFetch(`/api/daily-entry?date=${selectedDate}&session=${STATE.dailyEntrySession}`);
   if (!res.ok) {
@@ -1553,11 +1602,11 @@ async function renderCustomRangeBillModal(custId, start, end) {
 // 8. DAILY RECORDS & HISTORY (MASTER PROMPT #7)
 // ==============================================================
 async function loadDailyRecords() {
-  const dateVal = document.getElementById('recordFilterDate') ? document.getElementById('recordFilterDate').value : '';
+  const monthVal = document.getElementById('recordFilterMonth') ? document.getElementById('recordFilterMonth').value : '';
   const qVal = document.getElementById('recordSearchInput') ? document.getElementById('recordSearchInput').value : '';
 
   let url = `/api/daily-records?`;
-  if (dateVal) url += `date=${dateVal}&`;
+  if (monthVal) url += `month=${encodeURIComponent(monthVal)}&`;
   if (qVal) url += `q=${encodeURIComponent(qVal)}&`;
 
   const res = await apiFetch(url);
@@ -1596,7 +1645,7 @@ async function loadDailyRecords() {
 }
 
 function clearRecordFilters() {
-  if (document.getElementById('recordFilterDate')) document.getElementById('recordFilterDate').value = '';
+  if (document.getElementById('recordFilterMonth')) document.getElementById('recordFilterMonth').value = '';
   if (document.getElementById('recordSearchInput')) document.getElementById('recordSearchInput').value = '';
   loadDailyRecords();
 }
@@ -4158,6 +4207,13 @@ async function handleSettingsPasswordChange(e) {
   });
 
   if (res.ok) {
+    if (window.MilkFirebase && window.MilkFirebase.isAuthReady() && window.MilkFirebase.auth.currentUser) {
+      try {
+        await window.MilkFirebase.auth.currentUser.updatePassword(newPass);
+      } catch (fbPwdErr) {
+        console.warn("[Firebase Auth] Password update note:", fbPwdErr && fbPwdErr.message);
+      }
+    }
     playSound('chime');
     showToast(res.data.message || "Account password updated successfully!");
     ['setCurrPass', 'setNewPass', 'setConfPass'].forEach(id => {

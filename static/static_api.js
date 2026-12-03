@@ -378,7 +378,11 @@
         const v = db.vendors.find((x) => Number(x.id) === vendorId);
         const oldH = await sha256(body.current_password || body.old_password || '');
         if (!v || v.password_hash !== oldH) return jsonRes(false, 401, { error: 'Current password is incorrect.' });
-        v.password_hash = await sha256(body.new_password || '');
+        const newP = String(body.new_password || '');
+        if (newP.length < 8 || !/[A-Za-z]/.test(newP) || !/\d/.test(newP)) {
+          return jsonRes(false, 400, { error: 'New password must be at least 8 characters long and contain both letters and numbers.' });
+        }
+        v.password_hash = await sha256(newP);
         saveDb(db);
         return jsonRes(true, 200, { success: true, message: 'Password updated.' });
       }
@@ -555,15 +559,21 @@
       if (path === '/api/daily-records' && method === 'GET') {
         const custMap = {};
         db.customers.forEach((c) => (custMap[c.id] = c));
+        const monthF = params.get('month') || '';
+        const qF = (params.get('q') || '').trim().toLowerCase();
         const list = db.daily_collections
           .filter((d) => Number(d.vendor_id) === vendorId)
+          .filter((d) => !monthF || String(d.collection_date || '').startsWith(monthF))
           .map((d) => ({
             ...d,
+            record_id: d.id,
             customer_code: custMap[d.customer_id]?.customer_code || '',
-            customer_name: custMap[d.customer_id]?.name || ''
+            customer_name: custMap[d.customer_id]?.name || '',
+            phone: custMap[d.customer_id]?.phone || ''
           }))
+          .filter((d) => !qF || d.customer_name.toLowerCase().includes(qF) || d.customer_code.toLowerCase().includes(qF))
           .reverse();
-        return jsonRes(true, 200, list);
+        return jsonRes(true, 200, { records: list });
       }
 
       // 11. PAYMENTS

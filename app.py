@@ -1404,6 +1404,7 @@ def save_all_daily_entries():
 def get_daily_records():
     vendor_id = get_active_vendor_id()
     date_filter = request.args.get('date', '')
+    month_filter = request.args.get('month', '')
     start_date = request.args.get('start_date', '')
     end_date = request.args.get('end_date', '')
     customer_id = request.args.get('customer_id', '')
@@ -1430,6 +1431,9 @@ def get_daily_records():
     if date_filter:
         sql += " AND d.collection_date = ?"
         params.append(date_filter)
+    elif month_filter:
+        sql += " AND d.collection_date LIKE ?"
+        params.append(f"{month_filter}%")
     elif start_date and end_date:
         sql += " AND d.collection_date BETWEEN ? AND ?"
         params.extend([start_date, end_date])
@@ -2371,7 +2375,10 @@ def change_vendor_password():
     new_hash = hash_password(new_password)
     conn.execute("UPDATE vendors SET password_hash = ? WHERE id = ?", (new_hash, vendor_id))
     conn.commit()
+    updated_v = conn.execute("SELECT * FROM vendors WHERE id = ?", (vendor_id,)).fetchone()
     conn.close()
+    if updated_v:
+        firestore_sync.upsert_doc("vendors", updated_v["username"], dict(updated_v))
 
     return jsonify({"success": True, "message": "Account password updated successfully!"})
 
