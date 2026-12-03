@@ -425,14 +425,19 @@ function selectVendor(id, name, dairy) {
   loadCustomersTable();
 }
 
-function logoutVendor() {
+async function logoutVendor() {
   playSound('click');
+  STATE._suppressAuthAutoEnter = true;
+  if (window.MilkFirebase && window.MilkFirebase.isAuthReady()) {
+    await window.MilkFirebase.signOutAuthUser();
+  }
   try {
     localStorage.removeItem('milk_center_vendor_session');
   } catch (err) {}
   
-  // Reset state
+  // Reset state (only ends current session; never deletes Firebase Auth or DB records)
   STATE.activeVendorId = null;
+  STATE.activeVendorUid = null;
   STATE.activeVendorName = '';
   STATE.activeDairyName = '';
   STATE.activeVendorPhone = '';
@@ -2740,13 +2745,31 @@ async function handleVendorRegistration(e) {
 
   if (res.ok) {
     playSound('chime');
+    if (window.MilkFirebase && window.MilkFirebase.isAuthReady()) {
+      STATE._suppressAuthAutoEnter = true;
+      try {
+        await window.MilkFirebase.registerAuthUser(payload.email, pwd, res.data.vendor || payload);
+        await window.MilkFirebase.signOutAuthUser();
+      } catch (fbErr) {
+        if (fbErr && fbErr.code === 'auth/email-already-in-use') {
+          try {
+            await window.MilkFirebase.loginAuthUser(payload.email, pwd);
+            await window.MilkFirebase.signOutAuthUser();
+          } catch (_) {}
+        } else {
+          console.warn("[Firebase Auth] Registration sync note:", fbErr && fbErr.message);
+        }
+      } finally {
+        STATE._suppressAuthAutoEnter = false;
+      }
+    }
     closeRegisterModal();
     const regForm = document.getElementById('vendorRegForm');
     if (regForm) regForm.reset();
     STATE.regEmailVerified = false;
     STATE.regPhoneVerified = false;
     // After registration completed, ask to login, do not login directly
-    alert("Vendor Registration Successful!\n\nPlease login with your username and password to enter the system.");
+    alert("Vendor Registration Successful!\n\nPlease login with your email/username and password to enter the system.");
     showToast("Registration completed! Please login with your credentials.");
     openLoginModal();
   } else {
@@ -2757,9 +2780,11 @@ async function handleVendorRegistration(e) {
 
 async function handleVendorLogin(e) {
   e.preventDefault();
+  const identInput = document.getElementById('loginUsername').value.trim();
+  const passwordInput = document.getElementById('loginPassword').value;
   const payload = {
-    username: document.getElementById('loginUsername').value,
-    password: document.getElementById('loginPassword').value,
+    username: identInput,
+    password: passwordInput,
     captcha_key: document.getElementById('loginCaptchaKey').value,
     captcha_answer: document.getElementById('loginCaptchaAnswer').value
   };
@@ -2770,15 +2795,66 @@ async function handleVendorLogin(e) {
   });
 
   if (res.ok) {
+    const v = res.data.vendor;
+    if (window.MilkFirebase && window.MilkFirebase.isAuthReady() && v && v.email) {
+      try {
+        const fbLogin = await window.MilkFirebase.loginAuthUser(v.email, passwordInput);
+        STATE.activeVendorUid = fbLogin.uid;
+      } catch (fbErr) {
+        if (fbErr && (fbErr.code === 'auth/user-not-found' || fbErr.code === 'auth/invalid-credential')) {
+          // Existing user registered before Firebase Auth: migrate seamlessly without losing data
+          try {
+            const fbReg = await window.MilkFirebase.registerAuthUser(v.email, passwordInput, v);
+            STATE.activeVendorUid = fbReg.uid;
+          } catch (migErr) {
+            console.warn("[Firebase Auth] Migration note:", migErr && migErr.message);
+          }
+        } else {
+          console.warn("[Firebase Auth] Login sync note:", fbErr && fbErr.message);
+        }
+      }
+    }
     playSound('chime');
     closeLoginModal();
     showToast(res.data.message);
-    selectVendor(res.data.vendor.id, res.data.vendor.full_name, res.data.vendor.dairy_name);
+    selectVendor(v.id, v.full_name, v.dairy_name);
     enterApplication();
-  } else {
-    showToast(res.data.error || "Login failed", true);
-    refreshCaptcha('login');
+    return;
   }
+
+  // If CAPTCHA failed, show immediately and refresh
+  if (res.status === 400 && res.data && /captcha/i.test(res.data.error || '')) {
+    showToast(res.data.error, true);
+    refreshCaptcha('login');
+    return;
+  }
+
+  // Fallback to Firebase Authentication directly (handles Vercel cold starts or cross-device logins)
+  if (window.MilkFirebase && window.MilkFirebase.isAuthReady()) {
+    try {
+      let emailToAuth = identInput.includes('@') ? identInput.toLowerCase() : null;
+      if (!emailToAuth) {
+        const lookup = await window.MilkFirebase.getVendorByUsernameOrEmail(identInput);
+        if (lookup && lookup.email) emailToAuth = lookup.email;
+      }
+      if (emailToAuth) {
+        const fbRes = await window.MilkFirebase.loginAuthUser(emailToAuth, passwordInput);
+        const prof = fbRes.profile || {};
+        STATE.activeVendorUid = fbRes.uid;
+        playSound('chime');
+        closeLoginModal();
+        showToast(`Welcome back, ${prof.full_name || fbRes.user.displayName || emailToAuth}!`);
+        selectVendor(prof.id || 1, prof.full_name || fbRes.user.displayName || 'Owner', prof.dairy_name || 'MILK CENTER MANAGEMENT RECORD');
+        enterApplication();
+        return;
+      }
+    } catch (fbAuthErr) {
+      console.warn("[Firebase Auth] Direct login failed:", fbAuthErr && fbAuthErr.code);
+    }
+  }
+
+  showToast((res.data && res.data.error) || "Invalid Email or Password. Please try again.", true);
+  refreshCaptcha('login');
 }
 
 function openForgotPasswordModal() {
@@ -3281,7 +3357,7 @@ window.addEventListener('DOMContentLoaded', () => {
   refreshCaptcha('login');
   refreshCaptcha('reg');
 
-  // Restore persisted vendor session across browser refresh
+  // Restore persisted vendor session across browser refresh & phone restarts
   const savedSessionStr = localStorage.getItem('milk_center_vendor_session');
   if (savedSessionStr) {
     try {
@@ -3300,6 +3376,35 @@ window.addEventListener('DOMContentLoaded', () => {
     } catch (e) {
       console.error('Session restore error:', e);
     }
+  }
+
+  // Subscribe to Firebase Authentication onAuthStateChanged for permanent browserLocalPersistence
+  if (window.MilkFirebase && window.MilkFirebase.isAuthReady()) {
+    window.MilkFirebase.onAuthStateChanged(async (user) => {
+      if (user && !STATE._suppressAuthAutoEnter) {
+        STATE.activeVendorUid = user.uid;
+        if (!STATE.activeVendorId) {
+          let prof = await window.MilkFirebase.getVendorProfileByUid(user.uid);
+          if (!prof && user.email) {
+            prof = await window.MilkFirebase.getVendorByUsernameOrEmail(user.email);
+          }
+          const vId = (prof && prof.id) ? prof.id : 1;
+          const vName = (prof && prof.full_name) || user.displayName || 'Owner';
+          const vDairy = (prof && prof.dairy_name) || 'MILK CENTER MANAGEMENT RECORD';
+          STATE.activeVendorId = vId;
+          STATE.activeVendorName = vName;
+          STATE.activeDairyName = vDairy;
+          try {
+            localStorage.setItem('milk_center_vendor_session', JSON.stringify({ id: vId, name: vName, dairy: vDairy }));
+          } catch (_) {}
+          const welcome = document.getElementById('welcomeScreen');
+          if (welcome) {
+            welcome.classList.add('opacity-0', 'pointer-events-none', 'hidden');
+          }
+          enterApplication();
+        }
+      }
+    });
   }
 
   // Refresh icons
@@ -4146,10 +4251,13 @@ async function executePermanentAccountDeletion() {
   });
 
   if (res.ok) {
+    if (window.MilkFirebase && window.MilkFirebase.isAuthReady()) {
+      await window.MilkFirebase.deleteAuthUser(STATE.activeVendorEmail, pass);
+    }
     alert("ACCOUNT PERMANENTLY ERASED\n\nYour dairy owner account and all associated customer, daily milk, and billing records have been permanently deleted from the database.");
     closeDeleteTermsModal();
     closeVendorSettingsModal();
-    logoutVendor();
+    await logoutVendor();
   } else {
     showToast(res.data.error || "Account deletion failed.", true);
   }

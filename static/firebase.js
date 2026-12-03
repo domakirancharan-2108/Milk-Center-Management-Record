@@ -15,15 +15,22 @@ const firebaseConfig = {
   measurementId: "G-8Y0CVZ9CFL"
 };
 
-// Initialize Firebase, Firestore & Analytics
+// Initialize Firebase, Auth, Firestore & Analytics
 let firebaseApp = null;
 let firestoreDb = null;
+let firebaseAuth = null;
 let firebaseAnalytics = null;
 
 try {
   if (typeof firebase !== 'undefined') {
-    firebaseApp = firebase.initializeApp(firebaseConfig);
+    firebaseApp = !firebase.apps.length ? firebase.initializeApp(firebaseConfig) : firebase.app();
     firestoreDb = firebase.firestore();
+    if (typeof firebase.auth === 'function') {
+      firebaseAuth = firebase.auth();
+      firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch((pErr) => {
+        console.warn("Firebase Auth local persistence warning:", pErr.message);
+      });
+    }
     try {
       if (typeof firebase.analytics === 'function') {
         firebaseAnalytics = firebase.analytics(firebaseApp);
@@ -31,7 +38,7 @@ try {
     } catch (analyticsErr) {
       console.warn("Firebase Analytics skipped:", analyticsErr.message);
     }
-    console.log("✅ Cloud Firestore initialized successfully for Milk Center Management Record");
+    console.log("✅ Firebase Auth & Cloud Firestore initialized successfully for Milk Center Management Record");
   } else {
     console.warn("Firebase SDK script not loaded yet.");
   }
@@ -43,11 +50,7 @@ const MilkFirebase = {
   get db() {
     if (!firestoreDb && typeof firebase !== 'undefined') {
       try {
-        if (!firebase.apps.length) {
-          firebaseApp = firebase.initializeApp(firebaseConfig);
-        } else {
-          firebaseApp = firebase.app();
-        }
+        firebaseApp = !firebase.apps.length ? firebase.initializeApp(firebaseConfig) : firebase.app();
         firestoreDb = firebase.firestore();
       } catch (e) {
         console.error("Failed to lazy init Firestore:", e);
@@ -56,8 +59,167 @@ const MilkFirebase = {
     return firestoreDb;
   },
 
+  get auth() {
+    if (!firebaseAuth && typeof firebase !== 'undefined' && typeof firebase.auth === 'function') {
+      try {
+        firebaseApp = !firebase.apps.length ? firebase.initializeApp(firebaseConfig) : firebase.app();
+        firebaseAuth = firebase.auth();
+        firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+      } catch (e) {
+        console.error("Failed to lazy init Firebase Auth:", e);
+      }
+    }
+    return firebaseAuth;
+  },
+
   isReady() {
     return Boolean(this.db);
+  },
+
+  isAuthReady() {
+    return Boolean(this.auth);
+  },
+
+  async ensureLocalPersistence() {
+    const auth = this.auth;
+    if (!auth) return;
+    try {
+      await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    } catch (e) {
+      console.warn("[Firebase Auth] Persistence set warning:", e.message);
+    }
+  },
+
+  onAuthStateChanged(callback) {
+    const auth = this.auth;
+    if (!auth || typeof callback !== 'function') return () => {};
+    return auth.onAuthStateChanged(callback);
+  },
+
+  async saveVendorProfileByUid(uid, profile) {
+    const db = this.db;
+    if (!db || !uid) return null;
+    try {
+      const safeProfile = {
+        uid: String(uid),
+        id: profile.id || 1,
+        username: String(profile.username || '').trim().toLowerCase(),
+        full_name: String(profile.full_name || '').trim(),
+        email: String(profile.email || '').trim().toLowerCase(),
+        phone: String(profile.phone || '').trim(),
+        dairy_name: String(profile.dairy_name || 'MILK CENTER MANAGEMENT RECORD').trim(),
+        tagline: String(profile.tagline || 'Fresh & Pure Farm Milk').trim(),
+        address: String(profile.address || 'Local Dairy Center').trim(),
+        default_milk_rate: Number(profile.default_milk_rate || 60.0),
+        is_verified: 1,
+        updated_at: new Date().toISOString()
+      };
+      if (profile.created_at) safeProfile.created_at = profile.created_at;
+      await db.collection('vendors').doc(String(uid)).set(safeProfile, { merge: true });
+      return safeProfile;
+    } catch (err) {
+      console.warn("[Firestore] saveVendorProfileByUid warning:", err.message);
+      return null;
+    }
+  },
+
+  async getVendorProfileByUid(uid) {
+    const db = this.db;
+    if (!db || !uid) return null;
+    try {
+      const doc = await db.collection('vendors').doc(String(uid)).get();
+      if (doc.exists) return doc.data();
+    } catch (err) {
+      console.warn("[Firestore] getVendorProfileByUid warning:", err.message);
+    }
+    return null;
+  },
+
+  async getVendorByUsernameOrEmail(identifier) {
+    const db = this.db;
+    if (!db || !identifier) return null;
+    const ident = String(identifier).trim().toLowerCase();
+    try {
+      let snap = await db.collection('vendors').where('email', '==', ident).limit(1).get();
+      if (!snap.empty) return snap.docs[0].data();
+      snap = await db.collection('vendors').where('username', '==', ident).limit(1).get();
+      if (!snap.empty) return snap.docs[0].data();
+    } catch (err) {
+      console.warn("[Firestore] getVendorByUsernameOrEmail warning:", err.message);
+    }
+    return null;
+  },
+
+  async registerAuthUser(email, password, profile = {}) {
+    const auth = this.auth;
+    if (!auth) throw new Error("Firebase Authentication not initialized.");
+    await this.ensureLocalPersistence();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cred = await auth.createUserWithEmailAndPassword(cleanEmail, password);
+    const user = cred.user;
+    if (profile.full_name && user && typeof user.updateProfile === 'function') {
+      user.updateProfile({ displayName: profile.full_name }).catch(() => {});
+    }
+    const saved = await this.saveVendorProfileByUid(user.uid, { ...profile, email: cleanEmail });
+    return { user, uid: user.uid, profile: saved };
+  },
+
+  async loginAuthUser(email, password) {
+    const auth = this.auth;
+    if (!auth) throw new Error("Firebase Authentication not initialized.");
+    await this.ensureLocalPersistence();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cred = await auth.signInWithEmailAndPassword(cleanEmail, password);
+    const user = cred.user;
+    let profile = await this.getVendorProfileByUid(user.uid);
+    if (!profile) {
+      profile = await this.getVendorByUsernameOrEmail(cleanEmail);
+      if (profile) {
+        await this.saveVendorProfileByUid(user.uid, profile);
+      }
+    }
+    return { user, uid: user.uid, profile };
+  },
+
+  async signOutAuthUser() {
+    const auth = this.auth;
+    if (!auth) return;
+    try {
+      await auth.signOut();
+    } catch (err) {
+      console.warn("[Firebase Auth] signOut warning:", err.message);
+    }
+  },
+
+  async deleteAuthUser(email, password) {
+    const auth = this.auth;
+    if (!auth) return false;
+    try {
+      let user = auth.currentUser;
+      if (!user && email && password) {
+        const cred = await auth.signInWithEmailAndPassword(String(email).trim().toLowerCase(), password);
+        user = cred.user;
+      }
+      if (!user) return false;
+      const uid = user.uid;
+      if (email && password && typeof firebase.auth.EmailAuthProvider !== 'undefined') {
+        try {
+          const credential = firebase.auth.EmailAuthProvider.credential(String(email).trim().toLowerCase(), password);
+          await user.reauthenticateWithCredential(credential);
+        } catch (reauthErr) {
+          console.warn("[Firebase Auth] Re-auth note:", reauthErr.message);
+        }
+      }
+      const db = this.db;
+      if (db && uid) {
+        await db.collection('vendors').doc(String(uid)).delete().catch(() => {});
+      }
+      await user.delete();
+      return true;
+    } catch (err) {
+      console.error("[Firebase Auth] deleteAuthUser error:", err);
+      return false;
+    }
   },
 
   /**
