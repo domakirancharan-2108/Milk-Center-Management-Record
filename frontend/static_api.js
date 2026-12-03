@@ -316,6 +316,9 @@
         const ident = String(body.identifier || '').trim().toLowerCase();
         const otp = String(body.otp || '').trim();
         const newPwd = String(body.new_password || '');
+        if (newPwd.length < 8 || !/[A-Za-z]/.test(newPwd) || !/\d/.test(newPwd)) {
+          return jsonRes(false, 400, { error: 'Password must be at least 8 characters long and contain both letters and numbers.' });
+        }
         const rec = db.otps[`reset_${ident}`];
         if (!rec || rec.otp !== otp || Date.now() > rec.exp) {
           return jsonRes(false, 400, { error: 'Invalid or expired OTP.' });

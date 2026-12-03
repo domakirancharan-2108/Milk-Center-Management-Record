@@ -2906,6 +2906,11 @@ async function submitPasswordReset() {
     showToast("Please enter the 6-digit OTP in the boxes and new password", true);
     return;
   }
+  if (newPwd.length < 8 || !/[A-Za-z]/.test(newPwd) || !/\d/.test(newPwd)) {
+    playSound('chord');
+    showToast("Password must be at least 8 characters long and contain both letters and numbers.", true);
+    return;
+  }
   if (newPwd !== confirmPwd) {
     showToast("Passwords do not match", true);
     return;

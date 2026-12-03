@@ -557,6 +557,9 @@ def reset_password():
     if not all([email, otp, new_password]):
         return jsonify({"error": "All fields are required"}), 400
 
+    if len(new_password) < 8 or not re.search(r'[A-Za-z]', new_password) or not re.search(r'\d', new_password):
+        return jsonify({"error": "Password must be at least 8 characters long and contain both letters and numbers."}), 400
+
     if new_password != confirm_password:
         return jsonify({"error": "Passwords do not match"}), 400
 
