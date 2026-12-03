@@ -11,6 +11,12 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="apple-touch-icon" href="logo.jpg?v=2">
   
+  <!-- Resource Preconnect Hints for Fast Mobile & Desktop Loading -->
+  <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://unpkg.com" crossorigin>
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   
@@ -22,8 +28,8 @@
   <!-- Lucide Icons CDN -->
   <script src="https://unpkg.com/lucide@latest"></script>
 
-  <!-- html2pdf.js for 1-Click PDF Bill Download -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <!-- html2pdf.js (deferred so initial page render is instant) -->
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   
   <link rel="stylesheet" href="styles.css?v=8.0">
   <script>
@@ -619,7 +625,7 @@
             <select id="recordFilterMonth" onchange="loadDailyRecords()" class="bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-bold text-slate-800 min-w-[140px]">
               <option value="">ALL MONTHS</option>
             </select>
-            <input type="text" id="recordSearchInput" oninput="loadDailyRecords()" placeholder="Search customer or ID..." class="bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-medium flex-1 sm:flex-none">
+            <input type="text" id="recordSearchInput" oninput="loadDailyRecordsDebounced()" placeholder="Search customer or ID..." class="bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-medium flex-1 sm:flex-none">
             <button onclick="clearRecordFilters()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-sm font-bold transition">Clear</button>
           </div>
         </div>
@@ -2091,7 +2097,7 @@
 
 <!-- Core Scripts -->
   <script src="static_api.js?v=1.4"></script>
-  <script src="app.js?v=21.0"></script>
+  <script src="app.js?v=22.0"></script>
   <script>
     function toggleMobileSidebar() {
       const sb = document.getElementById('leftSidebar');

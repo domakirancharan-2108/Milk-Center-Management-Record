@@ -1200,9 +1200,11 @@ async function loadCustomersTable() {
   const countBadge = document.getElementById('custTotalCountBadge');
   if (countBadge) countBadge.innerText = `${STATE.customersList.length} Customers`;
 
-  // Background sync customers to Cloud Firestore (Requirement 4 & 6)
-  if (window.MilkFirebase && window.MilkFirebase.isReady() && STATE.customersList.length > 0) {
+  // Background sync customers to Cloud Firestore once per session (avoids redundant writes on tab switch)
+  if (!STATE._customersSyncedToFirestore && window.MilkFirebase && window.MilkFirebase.isReady() && STATE.customersList.length > 0) {
+    STATE._customersSyncedToFirestore = true;
     window.MilkFirebase.syncAllCustomers(STATE.customersList).catch(err => {
+      STATE._customersSyncedToFirestore = false;
       console.warn("[Firestore] Sync customers error:", err);
     });
   }
@@ -1601,6 +1603,12 @@ async function renderCustomRangeBillModal(custId, start, end) {
 // ==============================================================
 // 8. DAILY RECORDS & HISTORY (MASTER PROMPT #7)
 // ==============================================================
+let _dailyRecordsTimer = null;
+function loadDailyRecordsDebounced() {
+  clearTimeout(_dailyRecordsTimer);
+  _dailyRecordsTimer = setTimeout(loadDailyRecords, 180);
+}
+
 async function loadDailyRecords() {
   const monthVal = document.getElementById('recordFilterMonth') ? document.getElementById('recordFilterMonth').value : '';
   const qVal = document.getElementById('recordSearchInput') ? document.getElementById('recordSearchInput').value : '';

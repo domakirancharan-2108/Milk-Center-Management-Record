@@ -15,8 +15,14 @@ else:
     DB_FILE = os.path.join(os.path.dirname(__file__), "milk_center.db")
 
 def get_db_connection():
-    conn = sqlite3.connect(DB_FILE)
+    conn = sqlite3.connect(DB_FILE, timeout=10)
     conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute("PRAGMA cache_size=-4000;")
+    except Exception:
+        pass
     return conn
 
 def hash_password(password):
@@ -130,6 +136,11 @@ def init_db():
         created_at TEXT DEFAULT ''
     )
     """)
+
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_customers_vendor ON customers(vendor_id)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_daily_vendor_date_shift ON daily_collections(vendor_id, collection_date, shift)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_daily_customer ON daily_collections(customer_id)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_payments_vendor_cust ON payments(vendor_id, customer_id)")
 
     conn.commit()
     seed_master_data(conn)
